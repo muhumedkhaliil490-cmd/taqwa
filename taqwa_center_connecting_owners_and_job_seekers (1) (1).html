@@ -1,0 +1,3650 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TAQWA CENTER — For Connecting Owners and Job Seekers</title>
+
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            royal: {
+              50: '#EFF6FF',
+              100: '#DBEAFE',
+              200: '#BFDBFE',
+              500: '#2563EB',
+              600: '#1D4ED8',
+              700: '#1E40AF',
+              800: '#1E3A8A',
+              900: '#172554',
+            },
+            taqwaOrange: {
+              50: '#FFF7ED',
+              100: '#FFEDD5',
+              200: '#FED7AA',
+              400: '#FB923C',
+              500: '#F97316',
+              600: '#EA580C',
+              700: '#C2410C',
+            },
+          },
+          boxShadow: {
+            'soft-royal': '0 14px 34px -10px rgba(29, 78, 216, 0.16)',
+            'soft-orange': '0 14px 34px -10px rgba(249, 115, 22, 0.24)',
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- React 18 & ReactDOM 18 -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+
+  <!-- Framer Motion UMD -->
+  <script src="https://unpkg.com/framer-motion@11.11.17/dist/framer-motion.js"></script>
+
+  <!-- Babel Standalone for JSX compilation in-browser -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #FFFFFF;
+      color: #0F172A;
+      overflow-x: hidden;
+    }
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F8FAFC;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo } = React;
+    const { motion, AnimatePresence, MotionConfig } = window.Motion || {
+      motion: new Proxy({}, {
+        get: (_, tag) => ({ children, ...props }) => React.createElement(tag, props, children),
+      }),
+      AnimatePresence: ({ children }) => children,
+      MotionConfig: ({ children }) => children,
+    };
+
+    // =========================================================================
+    // 1. MODULAR FIREBASE SERVICE ADAPTER
+    // =========================================================================
+    const FirebaseAdapter = {
+      status: 'Ready (Local Interactive Mode + Firebase Hook Ready)',
+      async signIn(email, password) {
+        return { ok: true, email };
+      },
+      async signUp(payload) {
+        return { ok: true, payload };
+      },
+      async syncCollection(collectionName, data) {
+        return { ok: true, collectionName, count: Array.isArray(data) ? data.length : 1 };
+      },
+    };
+
+    // =========================================================================
+    // 2. WEB AUDIO API SYNTHESIZED SOUND ENGINE (USER-TRIGGERED ONLY)
+    // =========================================================================
+    const SoundEngine = (() => {
+      let ctx = null;
+
+      function getContext() {
+        if (!ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            ctx = new AudioCtx();
+          }
+        }
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+        return ctx;
+      }
+
+      function playTone(freq, duration, type = 'sine', delay = 0, gainVal = 0.08, enabled = true) {
+        if (!enabled) return;
+        try {
+          const audioCtx = getContext();
+          if (!audioCtx) return;
+
+          const startTime = audioCtx.currentTime + delay;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, startTime);
+
+          gain.gain.setValueAtTime(0.0001, startTime);
+          gain.gain.exponentialRampToValueAtTime(gainVal, startTime + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+
+          osc.start(startTime);
+          osc.stop(startTime + duration + 0.03);
+        } catch (err) {
+          // Ignore audio errors safely
+        }
+      }
+
+      return {
+        click(enabled) {
+          playTone(580, 0.07, 'triangle', 0, 0.06, enabled);
+        },
+        welcome(enabled) {
+          if (!enabled) return;
+          playTone(440, 0.16, 'sine', 0, 0.08, true);
+          playTone(554.37, 0.16, 'sine', 0.12, 0.08, true);
+          playTone(659.25, 0.25, 'triangle', 0.24, 0.09, true);
+        },
+        applause(enabled) {
+          if (!enabled) return;
+          [0, 0.07, 0.14, 0.22, 0.30].forEach((offset, idx) => {
+            playTone(523.25 + idx * 55, 0.09, 'triangle', offset, 0.07, true);
+            playTone(783.99 + idx * 40, 0.07, 'sine', offset + 0.02, 0.05, true);
+          });
+          playTone(1046.5, 0.32, 'sine', 0.38, 0.09, true);
+        },
+        celebration(enabled) {
+          if (!enabled) return;
+          playTone(523.25, 0.14, 'triangle', 0, 0.08, true);
+          playTone(659.25, 0.14, 'triangle', 0.13, 0.08, true);
+          playTone(783.99, 0.14, 'triangle', 0.26, 0.08, true);
+          playTone(1046.5, 0.35, 'sine', 0.39, 0.1, true);
+        },
+        notify(enabled) {
+          if (!enabled) return;
+          playTone(660, 0.12, 'sine', 0, 0.07, true);
+          playTone(880, 0.18, 'sine', 0.12, 0.07, true);
+        },
+        logout(enabled) {
+          if (!enabled) return;
+          playTone(523.25, 0.14, 'sine', 0, 0.07, true);
+          playTone(392.0, 0.22, 'sine', 0.14, 0.07, true);
+        },
+      };
+    })();
+
+    // =========================================================================
+    // 3. OFFICIAL BRAND LOGO & ANIMATED CHARACTER COMPONENTS (INLINE SVG)
+    // =========================================================================
+    function TaqwaLogo({ size = 'md', showTagline = true, lightText = false, taglineText }) {
+      const dims = size === 'sm' ? 38 : size === 'lg' ? 68 : 48;
+      return (
+        <div className="flex items-center gap-3 select-none">
+          <svg
+            width={dims}
+            height={dims * 0.78}
+            viewBox="0 0 140 108"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            className="shrink-0 drop-shadow-sm"
+            aria-label="TAQWA CENTER Official Logo"
+          >
+            <path d="M20 56C20 26 52 16 74 36L86 47" stroke="#F97316" strokeWidth="13" strokeLinecap="round" />
+            <path d="M120 56C120 26 88 16 66 36L54 47" stroke="#1D4ED8" strokeWidth="13" strokeLinecap="round" />
+            <path
+              d="M14 70L44 50C49 47 56 48 61 52L79 65C83 68 83 74 79 77C75 80 70 80 66 77L54 69"
+              stroke="#1D4ED8"
+              strokeWidth="11"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M126 70L96 50C91 47 84 48 79 52L62 65"
+              stroke="#F97316"
+              strokeWidth="11"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path d="M66 78L73 84C76 87 81 87 84 84L91 78" stroke="#1D4ED8" strokeWidth="8" strokeLinecap="round" />
+            <path d="M55 75L61 81C64 84 69 84 72 81" stroke="#F97316" strokeWidth="7.5" strokeLinecap="round" />
+          </svg>
+          <div className="leading-tight">
+            <div
+              className={`font-black tracking-tight ${
+                size === 'lg' ? 'text-2xl sm:text-3xl' : size === 'sm' ? 'text-base' : 'text-lg sm:text-xl'
+              } ${lightText ? 'text-white' : 'text-royal-800'}`}
+            >
+              TAQWA <span className="text-taqwaOrange-500">CENTER</span>
+            </div>
+            {showTagline && (
+              <div
+                className={`font-semibold tracking-wide uppercase ${
+                  size === 'lg' ? 'text-xs' : 'text-[10px]'
+                } ${lightText ? 'text-blue-100' : 'text-slate-500'}`}
+              >
+                {taglineText || 'For Connecting Owners and Job Seekers'}
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    function WelcomeOpenHandsCharacter({ reducedMotion = false }) {
+      const [starBeam, setStarBeam] = useState(true);
+
+      return (
+        <div
+          onClick={() => setStarBeam((s) => !s)}
+          title="Click for Star Smile ✨"
+          className="relative flex flex-col items-center justify-center cursor-pointer select-none group"
+        >
+          {/* Floating Royal Blue, Orange & Golden Sparkling Stars */}
+          <motion.div
+            animate={reducedMotion ? {} : { y: [-8, 8, -8], rotate: [0, 20, 0], scale: [1, 1.25, 1] }}
+            transition={{ duration: 3.0, repeat: Infinity, ease: 'easeInOut' }}
+            className="absolute -top-3 left-6 text-amber-400 drop-shadow"
+          >
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 1L14.8 8.6L23 9.2L16.7 14.3L18.7 22.3L12 17.8L5.3 22.3L7.3 14.3L1 9.2L9.2 8.6L12 1Z" />
+            </svg>
+          </motion.div>
+
+          <motion.div
+            animate={reducedMotion ? {} : { y: [8, -8, 8], rotate: [0, -25, 0], scale: [0.95, 1.3, 0.95] }}
+            transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut', delay: 0.3 }}
+            className="absolute top-2 right-5 text-taqwaOrange-500 drop-shadow"
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 1L14.8 8.6L23 9.2L16.7 14.3L18.7 22.3L12 17.8L5.3 22.3L7.3 14.3L1 9.2L9.2 8.6L12 1Z" />
+            </svg>
+          </motion.div>
+
+          <motion.div
+            animate={reducedMotion ? {} : { scale: [1, 1.35, 1], opacity: [0.7, 1, 0.7] }}
+            transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+            className="absolute bottom-7 left-4 text-royal-600"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 1L14.8 8.6L23 9.2L16.7 14.3L18.7 22.3L12 17.8L5.3 22.3L7.3 14.3L1 9.2L9.2 8.6L12 1Z" />
+            </svg>
+          </motion.div>
+
+          <motion.div
+            animate={reducedMotion ? {} : { scale: [1, 1.35, 1], opacity: [0.7, 1, 0.7] }}
+            transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut', delay: 0.5 }}
+            className="absolute bottom-8 right-4 text-amber-400"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 1L14.8 8.6L23 9.2L16.7 14.3L18.7 22.3L12 17.8L5.3 22.3L7.3 14.3L1 9.2L9.2 8.6L12 1Z" />
+            </svg>
+          </motion.div>
+
+          <svg width="200" height="175" viewBox="0 0 190 170" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="95" cy="92" r="64" fill="#EFF6FF" />
+            <motion.g
+              style={{ originX: '64px', originY: '104px' }}
+              animate={reducedMotion ? {} : { rotate: [0, -14, 4, -10, 0] }}
+              transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+            >
+              <path d="M65 104C44 96 28 80 22 62" stroke="#1D4ED8" strokeWidth="12" strokeLinecap="round" />
+              <circle cx="20" cy="58" r="11" fill="#F97316" />
+              <path d="M13 50L10 41M19 48L19 38M25 50L28 41" stroke="#F97316" strokeWidth="3.5" strokeLinecap="round" />
+            </motion.g>
+            <motion.g
+              style={{ originX: '126px', originY: '104px' }}
+              animate={reducedMotion ? {} : { rotate: [0, 14, -4, 10, 0] }}
+              transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut', delay: 0.25 }}
+            >
+              <path d="M125 104C146 96 162 80 168 62" stroke="#1D4ED8" strokeWidth="12" strokeLinecap="round" />
+              <circle cx="170" cy="58" r="11" fill="#F97316" />
+              <path d="M163 50L160 41M169 48L169 38M175 50L178 41" stroke="#F97316" strokeWidth="3.5" strokeLinecap="round" />
+            </motion.g>
+            <path d="M64 102H126L134 152H56L64 102Z" fill="#1D4ED8" />
+            <path d="M88 102L95 124L102 102" fill="#F97316" />
+            <circle cx="95" cy="68" r="30" fill="#FFEDD5" stroke="#1D4ED8" strokeWidth="3.5" />
+            <path d="M67 60C70 40 120 40 123 60C112 52 78 52 67 60Z" fill="#1E40AF" />
+
+            {/* Star Smile Eyes (Golden Sparkling Stars!) */}
+            {starBeam ? (
+              <>
+                <path
+                  d="M84 61L85.7 65.4L90.4 65.7L86.8 68.7L87.9 73.3L84 70.7L80.1 73.3L81.2 68.7L77.6 65.7L82.3 65.4L84 61Z"
+                  fill="#F59E0B"
+                  stroke="#EA580C"
+                  strokeWidth="0.9"
+                />
+                <path
+                  d="M106 61L107.7 65.4L112.4 65.7L108.8 68.7L109.9 73.3L106 70.7L102.1 73.3L103.2 68.7L99.6 65.7L104.3 65.4L106 61Z"
+                  fill="#F59E0B"
+                  stroke="#EA580C"
+                  strokeWidth="0.9"
+                />
+              </>
+            ) : (
+              <>
+                <circle cx="84" cy="68" r="4" fill="#0F172A" />
+                <circle cx="106" cy="68" r="4" fill="#0F172A" />
+                <circle cx="85.2" cy="66.5" r="1.4" fill="#FFFFFF" />
+                <circle cx="107.2" cy="66.5" r="1.4" fill="#FFFFFF" />
+              </>
+            )}
+
+            {/* Big Joyful Star Smile */}
+            <path
+              d="M82 78C86 88 104 88 108 78Z"
+              fill="#F97316"
+              stroke="#EA580C"
+              strokeWidth="2.2"
+              strokeLinejoin="round"
+            />
+            <path d="M87 82C91 85 99 85 103 82" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" />
+
+            {/* Rosy Cheeks */}
+            <circle cx="75" cy="76" r="4.8" fill="#F97316" fillOpacity="0.4" />
+            <circle cx="115" cy="76" r="4.8" fill="#F97316" fillOpacity="0.4" />
+          </svg>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setStarBeam((s) => !s);
+            }}
+            className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-100 hover:bg-amber-200 border border-amber-300 text-xs font-extrabold text-amber-900 shadow-sm transition"
+          >
+            <span>✨</span>
+            <span>Let's Star Smile!</span>
+            <span>✨</span>
+          </button>
+        </div>
+      );
+    }
+
+    function AuthMascotCharacter({ mood = 'idle', emailPreview = '', reducedMotion = false }) {
+      const lookOffsetX = useMemo(() => {
+        if (!emailPreview) return 0;
+        const ratio = Math.min(1, emailPreview.length / 26);
+        return (ratio - 0.5) * 8;
+      }, [emailPreview]);
+
+      const isCoveringEyes = mood === 'coveringEyes' || mood === 'passwordVisible';
+
+      return (
+        <motion.div
+          animate={
+            reducedMotion
+              ? {}
+              : mood === 'success' || mood === 'welcoming'
+              ? { y: [0, -10, 0, -6, 0], scale: [1, 1.05, 1] }
+              : mood === 'invalidEmail' || mood === 'wrongPassword'
+              ? { x: [-4, 4, -4, 4, 0] }
+              : { y: [0, -4, 0] }
+          }
+          transition={{ duration: mood === 'success' || mood === 'welcoming' ? 0.9 : 2.6, repeat: mood === 'success' || mood === 'welcoming' ? 2 : Infinity }}
+          className="flex flex-col items-center"
+        >
+          <svg width="160" height="145" viewBox="0 0 160 145" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="80" cy="76" r="54" fill="#EFF6FF" />
+            <path d="M52 104H108L115 138H45L52 104Z" fill="#1D4ED8" />
+            <circle cx="80" cy="118" r="6" fill="#F97316" />
+            <circle cx="80" cy="64" r="30" fill="#FFF7ED" stroke="#1D4ED8" strokeWidth="3.5" />
+            <path d="M54 56C58 36 102 36 106 56C95 49 65 49 54 56Z" fill="#1E40AF" />
+            <g transform={`translate(${lookOffsetX}, 0)`}>
+              {mood === 'invalidEmail' || mood === 'wrongPassword' ? (
+                <>
+                  <path d="M64 60L72 68M72 60L64 68" stroke="#EA580C" strokeWidth="3" strokeLinecap="round" />
+                  <path d="M88 60L96 68M96 60L88 68" stroke="#EA580C" strokeWidth="3" strokeLinecap="round" />
+                </>
+              ) : mood === 'success' || mood === 'welcoming' ? (
+                <>
+                  <path d="M63 65C66 60 72 60 75 65" stroke="#1D4ED8" strokeWidth="3" strokeLinecap="round" />
+                  <path d="M85 65C88 60 94 60 97 65" stroke="#1D4ED8" strokeWidth="3" strokeLinecap="round" />
+                </>
+              ) : (
+                <>
+                  <circle cx="69" cy="64" r="4.2" fill="#0F172A" />
+                  <circle cx="91" cy="64" r="4.2" fill="#0F172A" />
+                  <circle cx="70.2" cy="62.5" r="1.4" fill="#FFFFFF" />
+                  <circle cx="92.2" cy="62.5" r="1.4" fill="#FFFFFF" />
+                </>
+              )}
+            </g>
+            {mood === 'success' || mood === 'welcoming' ? (
+              <path d="M70 75C74 84 86 84 90 75Z" fill="#F97316" />
+            ) : mood === 'invalidEmail' || mood === 'wrongPassword' ? (
+              <path d="M71 80C76 74 84 74 89 80" stroke="#EA580C" strokeWidth="3" strokeLinecap="round" />
+            ) : mood === 'passwordVisible' ? (
+              <ellipse cx="80" cy="77" rx="5" ry="6" fill="#F97316" />
+            ) : (
+              <path d="M72 76C76 81 84 81 88 76" stroke="#1D4ED8" strokeWidth="3" strokeLinecap="round" />
+            )}
+            <motion.g
+              animate={
+                isCoveringEyes
+                  ? { y: -22, opacity: 1 }
+                  : mood === 'success' || mood === 'welcoming'
+                  ? { y: -12, opacity: 1 }
+                  : { y: 24, opacity: 0.9 }
+              }
+              transition={{ type: 'spring', stiffness: 260, damping: 20 }}
+            >
+              <circle cx="66" cy="84" r="11" fill="#F97316" stroke="#FFFFFF" strokeWidth="2" />
+              <circle cx="94" cy="84" r="11" fill="#F97316" stroke="#FFFFFF" strokeWidth="2" />
+              {mood === 'passwordVisible' && (
+                <text x="77" y="88" fontSize="11" fontWeight="bold" fill="#FFFFFF">!</text>
+              )}
+            </motion.g>
+          </svg>
+        </motion.div>
+      );
+    }
+
+    // =========================================================================
+    // 4. INITIAL DATA & MULTI-LANGUAGE DICTIONARY (ENGLISH / AMHARIC / SOMALI)
+    // =========================================================================
+    const INITIAL_CATEGORIES = [
+      'Information Technology',
+      'Graphic Design',
+      'Video Editing',
+      'Engineering',
+      'Healthcare',
+      'Education',
+      'Accounting',
+      'Administration',
+      'Construction',
+      'Marketing',
+      'Sales',
+      'Transportation',
+      'Remote Work',
+      'Customer Service',
+      'Other Jobs',
+    ];
+
+    const INITIAL_FREE_JOBS = [
+      {
+        id: 'free-1',
+        title: 'Junior Frontend & UI Support Assistant',
+        company: 'Horn Digital Solutions',
+        location: 'Addis Ababa',
+        category: 'Information Technology',
+        employmentType: 'Full-Time',
+        salary: '$420 / month',
+        deadline: '2026-12-30',
+        contact: 'hr@horndigital.example.com',
+        skills: ['HTML/CSS', 'JavaScript', 'Responsive UI', 'Git'],
+        description:
+          'Assist our web engineering team in building clean, mobile-friendly interfaces, testing user flows, and maintaining client portals.',
+        postedBy: 'employer@taqwa.example',
+        isMine: true,
+        tier: 'FREE',
+      },
+      {
+        id: 'free-2',
+        title: 'School Mathematics & Science Tutor',
+        company: 'Al-Fajr Academy',
+        location: 'Jigjiga',
+        category: 'Education',
+        employmentType: 'Part-Time',
+        salary: '$310 / month',
+        deadline: '2026-12-27',
+        contact: 'admissions@alfajracademy.example.com',
+        skills: ['Curriculum Planning', 'Mentoring', 'Classroom Communication'],
+        description:
+          'Provide after-school academic coaching and exam preparation for secondary students in mathematics and general sciences.',
+        postedBy: 'admin@taqwa.example',
+        isMine: false,
+        tier: 'FREE',
+      },
+      {
+        id: 'free-3',
+        title: 'Delivery & Fleet Dispatch Coordinator',
+        company: 'Blue Nile Logistics',
+        location: 'Dire Dawa',
+        category: 'Transportation',
+        employmentType: 'Full-Time',
+        salary: '$380 / month',
+        deadline: '2027-01-05',
+        contact: 'dispatch@bluenilelogistics.example.com',
+        skills: ['Route Planning', 'Dispatch Logs', 'Customer Coordination'],
+        description:
+          'Coordinate daily local deliveries, track driver check-ins, and maintain accurate delivery confirmation records.',
+        postedBy: 'admin@taqwa.example',
+        isMine: false,
+        tier: 'FREE',
+      },
+      {
+        id: 'free-4',
+        title: 'Remote Customer Support Specialist',
+        company: 'Taqwa Partner Desk',
+        location: 'Remote',
+        category: 'Customer Service',
+        employmentType: 'Remote',
+        salary: '$360 / month',
+        deadline: '2027-01-10',
+        contact: 'support@taqwapartner.example.com',
+        skills: ['Empathy', 'Ticketing Tools', 'Bilingual Writing'],
+        description:
+          'Respond to customer inquiries via chat and email, resolve routine account questions, and escalate technical issues.',
+        postedBy: 'employer@taqwa.example',
+        isMine: true,
+        tier: 'FREE',
+      },
+    ];
+
+    const INITIAL_VIP_JOBS = [
+      {
+        id: 'vip-1',
+        title: 'Senior Full-Stack & Cloud Architect',
+        company: 'AfarTech Enterprise',
+        location: 'Addis Ababa',
+        category: 'Information Technology',
+        employmentType: 'Full-Time',
+        salary: '$1,650 – $2,200 / month',
+        experience: '4+ years production engineering',
+        qualifications: 'B.Sc. in Computer Science or equivalent proven systems portfolio',
+        deadline: '2027-01-15',
+        contact: 'vip-hiring@afartech.example.com',
+        skills: ['React', 'Node.js', 'PostgreSQL', 'Cloud Security'],
+        description:
+          'Lead core platform architecture, mentor junior engineers, and deliver high-availability enterprise applications.',
+        postedBy: 'employer@taqwa.example',
+        isMine: true,
+        tier: 'VIP',
+      },
+      {
+        id: 'vip-2',
+        title: 'Corporate Finance & Audit Manager',
+        company: 'Crescent Commercial Group',
+        location: 'Hawassa',
+        category: 'Accounting',
+        employmentType: 'Full-Time',
+        salary: '$1,350 – $1,800 / month',
+        experience: '5+ years financial reporting & auditing',
+        qualifications: 'ACCA / CPA / Accounting Degree required',
+        deadline: '2027-01-12',
+        contact: 'careers@crescentgroup.example.com',
+        skills: ['IFRS', 'Financial Forecasting', 'Internal Audit', 'Excel'],
+        description:
+          'Oversee multi-branch financial statements, tax compliance, budget governance, and monthly executive reporting.',
+        postedBy: 'admin@taqwa.example',
+        isMine: false,
+        tier: 'VIP',
+      },
+      {
+        id: 'vip-3',
+        title: 'Lead Commercial Video Editor & Motion Designer',
+        company: 'Somaliland & Horn Media Studio',
+        location: 'Remote',
+        category: 'Video Editing',
+        employmentType: 'Contract / Full-Time',
+        salary: '$950 – $1,300 / month',
+        experience: '3+ years commercial editing & color grading',
+        qualifications: 'Strong showreel with Premiere Pro, After Effects, or DaVinci Resolve',
+        deadline: '2027-01-20',
+        contact: 'studio@hornmedia.example.com',
+        skills: ['Premiere Pro', 'After Effects', 'Motion Graphics', 'Sound Design'],
+        description:
+          'Produce high-impact brand documentaries, promotional campaigns, and social reels for regional business owners.',
+        postedBy: 'employer@taqwa.example',
+        isMine: true,
+        tier: 'VIP',
+      },
+    ];
+
+    const INITIAL_PAYMENTS = [
+      {
+        id: 'PAY-1001',
+        userEmail: 'seeker@taqwa.example',
+        userName: 'Amina Hassan',
+        role: 'JOB_SEEKER',
+        plan: 'Job Seeker VIP',
+        amount: 2,
+        method: 'E-Birr',
+        reference: 'EB-8849201',
+        receiptName: 'ebirr_receipt_amina.png',
+        status: 'APPROVED',
+        submittedAt: '2026-12-01',
+        activatedDays: 30,
+        expiresAt: '2026-12-31',
+      },
+      {
+        id: 'PAY-1002',
+        userEmail: 'employer@taqwa.example',
+        userName: 'Abdirahman Farah',
+        role: 'EMPLOYER',
+        plan: 'Employer VIP',
+        amount: 1,
+        method: 'Commercial Bank of Ethiopia (CBE)',
+        reference: 'FT263409182',
+        receiptName: 'cbe_transfer_abdirahman.pdf',
+        status: 'APPROVED',
+        submittedAt: '2026-12-05',
+        activatedDays: 30,
+        expiresAt: '2027-01-04',
+      },
+      {
+        id: 'PAY-1003',
+        userEmail: 'yusuf.ali@taqwa.example',
+        userName: 'Yusuf Ali',
+        role: 'JOB_SEEKER',
+        plan: 'Job Seeker VIP',
+        amount: 2,
+        method: 'E-Birr',
+        reference: 'EB-9910234',
+        receiptName: 'ebirr_yusuf.jpg',
+        status: 'PENDING',
+        submittedAt: '2026-12-14',
+        activatedDays: 30,
+        expiresAt: null,
+      },
+    ];
+
+    const INITIAL_APPLICATIONS = [
+      {
+        id: 'APP-201',
+        jobId: 'free-1',
+        jobTitle: 'Junior Frontend & UI Support Assistant',
+        jobTier: 'FREE',
+        applicantName: 'Amina Hassan',
+        applicantEmail: 'seeker@taqwa.example',
+        note: 'Experienced with Tailwind CSS, React components, and responsive design.',
+        status: 'Shortlisted',
+        date: '2026-12-12',
+      },
+      {
+        id: 'APP-202',
+        jobId: 'vip-1',
+        jobTitle: 'Senior Full-Stack & Cloud Architect',
+        jobTier: 'VIP',
+        applicantName: 'Dawit Bekele',
+        applicantEmail: 'dawit.b@example.com',
+        note: '6 years building distributed web services and automated CI/CD pipelines.',
+        status: 'Hired',
+        date: '2026-12-10',
+      },
+      {
+        id: 'APP-203',
+        jobId: 'free-4',
+        jobTitle: 'Remote Customer Support Specialist',
+        jobTier: 'FREE',
+        applicantName: 'Halima Mohamed',
+        applicantEmail: 'halima.m@example.com',
+        note: 'Fluent in English, Amharic, and Somali with fast response skills.',
+        status: 'Received',
+        date: '2026-12-14',
+      },
+    ];
+
+    const INITIAL_USERS = [
+      {
+        id: 'USR-1',
+        name: 'Amina Hassan',
+        email: 'seeker@taqwa.example',
+        role: 'JOB_SEEKER',
+        vipActive: true,
+        vipExpiry: '2026-12-31',
+        status: 'Active',
+      },
+      {
+        id: 'USR-2',
+        name: 'Abdirahman Farah',
+        email: 'employer@taqwa.example',
+        role: 'EMPLOYER',
+        vipActive: true,
+        vipExpiry: '2027-01-04',
+        status: 'Active',
+      },
+      {
+        id: 'USR-3',
+        name: 'Yusuf Ali',
+        email: 'yusuf.ali@taqwa.example',
+        role: 'JOB_SEEKER',
+        vipActive: false,
+        vipExpiry: null,
+        status: 'Active',
+      },
+      {
+        id: 'USR-4',
+        name: 'Khaliil Muhumed Abdulahi',
+        email: 'admin@taqwa.example',
+        role: 'ADMIN',
+        vipActive: true,
+        vipExpiry: '2027-12-31',
+        status: 'Active',
+      },
+    ];
+
+    const INITIAL_COMMISSIONS = [
+      { id: 'AGR-1', agreementType: 'Standard', fee: 6, party: 'Horn Digital Solutions', status: 'Settled', date: '2026-12-11' },
+      { id: 'AGR-2', agreementType: 'Premium', fee: 10, party: 'AfarTech Enterprise', status: 'Settled', date: '2026-12-13' },
+    ];
+
+    const FAQS = [
+      {
+        q: 'Are Free Jobs really $0 with no hidden membership required?',
+        a: 'Yes! Browsing, searching, saving, messaging employers, and applying to FREE JOBS cost $0. No VIP membership or payment is needed for Free Jobs.',
+      },
+      {
+        q: 'How do Job Seeker VIP ($2/month) and Employer VIP ($1/month) work?',
+        a: 'Job Seeker VIP ($2/month) unlocks exclusive VIP job applications, priority notifications, and advanced VIP filters. Employer VIP ($1/month) unlocks exclusive VIP job posting and VIP management. Each approved payment activates 30 days of VIP access.',
+      },
+      {
+        q: 'What payment methods are supported, and what is the E-Birr number?',
+        a: 'We support Commercial Bank of Ethiopia (CBE) and E-Birr (E-Birr number: 0915049444). Submit your transaction reference and receipt for administrator approval.',
+      },
+      {
+        q: 'Are Agreement Commissions ($6 Standard / $10 Premium) part of monthly VIP?',
+        a: 'No. Agreement commissions ($6 Standard and $10 Premium) are separate placement/agreement fees and remain distinct from monthly Job Seeker ($2/mo) and Employer ($1/mo) VIP subscriptions.',
+      },
+    ];
+
+    const TESTIMONIALS = [
+      {
+        name: 'Amina Hassan',
+        role: 'Job Seeker • VIP Member',
+        quote: 'TAQWA CENTER helped me track applications clearly and connect directly with trusted employers.',
+      },
+      {
+        name: 'Abdirahman Farah',
+        role: 'Business Owner • Employer',
+        quote: 'Posting free jobs and VIP roles in one organized place saved our team hours of screening.',
+      },
+      {
+        name: 'Dawit Bekele',
+        role: 'Senior Engineer • Hired via VIP',
+        quote: 'Clean layout, transparent terms, and fast communication with hiring owners.',
+      },
+    ];
+
+    const TRANSLATIONS = {
+      en: {
+        langName: 'English',
+        tagline: 'For Connecting Owners and Job Seekers',
+        freeBanner: 'Free Jobs: $0 Forever',
+        navHome: 'Home',
+        navFree: 'Free Jobs ($0)',
+        navVip: 'VIP Jobs',
+        navPost: 'Post a Job',
+        navDashboard: 'Dashboard',
+        navAdmin: 'Admin Panel',
+        signInJoin: 'Sign In / Join',
+        logout: 'Logout',
+        welcomeTitle: 'Welcome to',
+        welcomeSub: 'Connecting business owners and skilled job seekers with transparent $0 Free Jobs and exclusive VIP Opportunities.',
+        btnExploreFree: 'Explore Free Jobs ($0)',
+        btnDiscoverVip: 'Discover VIP Jobs',
+        btnSignInAccount: 'Sign In / Create Account',
+        enterHome: 'Enter Homepage →',
+        heroBadge: 'Official Marketplace • Owners & Job Seekers Connected',
+        heroHeading1: 'Connecting',
+        heroOwners: 'Business Owners',
+        heroAnd: 'and',
+        heroSeekers: 'Job Seekers',
+        heroTrust: 'with Trust.',
+        heroSub: 'Browse and apply to Free Jobs ($0) immediately with zero fees, or unlock exclusive high-priority roles and hiring visibility through our transparent VIP memberships.',
+        ctaFree: 'Browse Free Jobs ($0) →',
+        ctaVip: 'Explore VIP Jobs ★',
+        ctaPost: 'Post a Job',
+        categoriesTitle: 'Browse Jobs by Category',
+        viewAllListings: 'View All Listings →',
+        freeHubTitle: 'Free Jobs Marketplace',
+        freeHubSub: 'Browse, filter, save, message owners, and apply directly — completely free for every job seeker.',
+        vipHubTitle: 'TAQWA VIP Jobs Hub',
+        postHubTitle: 'Publish a Job Opportunity',
+        dashboardTitle: 'Member Dashboard',
+        adminTitle: 'TAQWA CENTER Control Panel',
+      },
+      am: {
+        langName: 'አማርኛ',
+        tagline: 'ባለንብረቶችን እና ሥራ ፈላጊዎችን ለማገናኘት',
+        freeBanner: 'ነፃ ሥራዎች: $0 ሁልጊዜ',
+        navHome: 'መነሻ',
+        navFree: 'ነፃ ሥራዎች ($0)',
+        navVip: 'VIP ሥራዎች',
+        navPost: 'ሥራ ይለጥፉ',
+        navDashboard: 'ዳሽቦርድ',
+        navAdmin: 'አስተዳዳሪ',
+        signInJoin: 'ይግቡ / ይመዝገቡ',
+        logout: 'ውጣ',
+        welcomeTitle: 'እንኳን በደህና መጡ ወደ',
+        welcomeSub: 'የንግድ ባለቤቶችን እና ባለሙያ ሥራ ፈላጊዎችን በግልጽ $0 ነፃ ሥራዎች እና ልዩ VIP ዕድሎች እናገናኛለን።',
+        btnExploreFree: 'ነፃ ሥራዎችን ይመልከቱ ($0)',
+        btnDiscoverVip: 'VIP ሥራዎችን ያግኙ',
+        btnSignInAccount: 'ይግቡ / መለያ ይፍጠሩ',
+        enterHome: 'ወደ መነሻ ገጽ ይግቡ →',
+        heroBadge: 'ይፋዊ የሥራ ገበያ • ባለቤቶች እና ሥራ ፈላጊዎች ተገናኝተዋል',
+        heroHeading1: 'የንግድ',
+        heroOwners: 'ባለቤቶችን',
+        heroAnd: 'እና',
+        heroSeekers: 'ሥራ ፈላጊዎችን',
+        heroTrust: 'በታማኝነት እናገናኛለን።',
+        heroSub: 'ያለ ምንም ክፍያ ወዲያውኑ ነፃ ሥራዎችን ($0) ይፈልጉ እና ያመልክቱ፣ ወይም ግልጽ በሆነው VIP አባልነታችን ልዩ የሥራ ዕድሎችን ያግኙ።',
+        ctaFree: 'ነፃ ሥራዎችን ይመልከቱ ($0) →',
+        ctaVip: 'VIP ሥራዎችን ያስሱ ★',
+        ctaPost: 'ሥራ ይለጥፉ',
+        categoriesTitle: 'ሥራዎችን በዘርፍ ይፈልጉ',
+        viewAllListings: 'ሁሉንም ዝርዝሮች ይመልከቱ →',
+        freeHubTitle: 'የነፃ ሥራዎች ገበያ',
+        freeHubSub: 'ይፈልጉ፣ ያስቀምጡ፣ ለባለቤቶች መልዕክት ይላኩ እና በቀጥታ ያመልክቱ — ለሁሉም ሥራ ፈላጊ ሙሉ በሙሉ ነፃ።',
+        vipHubTitle: 'የTAQWA VIP ሥራዎች ማዕከል',
+        postHubTitle: 'የሥራ ዕድል ያትሙ',
+        dashboardTitle: 'የአባላት ዳሽቦርድ',
+        adminTitle: 'የTAQWA CENTER መቆጣጠሪያ ፓነል',
+      },
+      so: {
+        langName: 'Soomaali',
+        tagline: 'Isku Xidhka Milkiilayaasha iyo Shaqo Doonka',
+        freeBanner: 'Shaqooyinka Bilaashka ah: $0 Weligaa',
+        navHome: 'Bogga Hore',
+        navFree: 'Shaqo Bilaash ah ($0)',
+        navVip: 'Shaqooyinka VIP',
+        navPost: 'Soo Dhig Shaqo',
+        navDashboard: 'Xogtaada',
+        navAdmin: 'Maamulka',
+        signInJoin: 'Gal / Is-diiwaangeli',
+        logout: 'Ka Bax',
+        welcomeTitle: 'Ku Soo Dhawoow',
+        welcomeSub: 'Waxaan isku xidhnaa milkiilayaasha ganacsiga iyo shaqo doonka xirfadda leh iyadoo loo marayo shaqooyin $0 bilaash ah iyo fursado VIP ah.',
+        btnExploreFree: 'Daalaco Shaqooyin Bilaash ah ($0)',
+        btnDiscoverVip: 'Sahami Shaqooyinka VIP',
+        btnSignInAccount: 'Gal / Samayso Akoon',
+        enterHome: 'Gal Bogga Hore →',
+        heroBadge: 'Suuqa Rasmiga ah • Milkiilayaasha iyo Shaqo Doonka oo Isku Xidhan',
+        heroHeading1: 'Isku Xidhka',
+        heroOwners: 'Milkiilayaasha Ganacsiga',
+        heroAnd: 'iyo',
+        heroSeekers: 'Shaqo Doonka',
+        heroTrust: 'si Kalsooni leh.',
+        heroSub: 'Baadh oo codso Shaqooyinka Bilaashka ah ($0) isla markiiba adigoon wax lacag ah bixin, ama fur fursado VIP ah oo heer sare ah.',
+        ctaFree: 'Daalaco Shaqooyin Bilaash ah ($0) →',
+        ctaVip: 'Sahami Shaqooyinka VIP ★',
+        ctaPost: 'Soo Dhig Shaqo',
+        categoriesTitle: 'U Baadh Shaqooyinka Qayb Qayb',
+        viewAllListings: 'Arag Dhammaan Shaqooyinka →',
+        freeHubTitle: 'Suuqa Shaqooyinka Bilaashka ah',
+        freeHubSub: 'Baadh, kaydi, fariin u dir milkiilayaasha, oo si toos ah u codso — gebi ahaanba bilaash.',
+        vipHubTitle: 'Xarunta Shaqooyinka VIP ee TAQWA',
+        postHubTitle: 'Soo Bandhig Fursad Shaqo',
+        dashboardTitle: 'Xogta Xubinta',
+        adminTitle: 'Qaybta Maamulka TAQWA CENTER',
+      },
+    };
+
+    // =========================================================================
+    // 5. MAIN APPLICATION COMPONENT
+    // =========================================================================
+    function TaqwaCenterApp() {
+      const [activePage, setActivePage] = useState('home');
+      const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+      const [lang, setLang] = useState('en');
+      const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
+
+      const [soundEnabled, setSoundEnabled] = useState(true);
+      const [reducedMotion, setReducedMotion] = useState(false);
+      const [showWelcomeScreen, setShowWelcomeScreen] = useState(true);
+
+      const [currentUser, setCurrentUser] = useState({
+        name: 'Guest Visitor',
+        email: '',
+        role: 'GUEST',
+        loggedIn: false,
+        vipJobSeekerActive: false,
+        vipEmployerActive: false,
+        vipExpiryDate: null,
+        priorityNotifications: true,
+      });
+
+      const [authModalOpen, setAuthModalOpen] = useState(false);
+      const [authMode, setAuthMode] = useState('login');
+      const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+
+      const [categories, setCategories] = useState(INITIAL_CATEGORIES);
+      const [freeJobs, setFreeJobs] = useState(INITIAL_FREE_JOBS);
+      const [vipJobs, setVipJobs] = useState(INITIAL_VIP_JOBS);
+      const [savedJobIds, setSavedJobIds] = useState(['free-1']);
+      const [applications, setApplications] = useState(INITIAL_APPLICATIONS);
+      const [payments, setPayments] = useState(INITIAL_PAYMENTS);
+      const [users, setUsers] = useState(INITIAL_USERS);
+      const [commissions] = useState(INITIAL_COMMISSIONS);
+
+      const [pricing, setPricing] = useState({
+        jobSeekerVip: 2,
+        employerVip: 1,
+        standardCommission: 6,
+        premiumCommission: 10,
+        eBirrNumber: '0915049444',
+        cbeAccount: '1000482910457 (TAQWA CENTER)',
+      });
+
+      const [toast, setToast] = useState(null);
+      function showToast(message, type = 'info') {
+        setToast({ message, type, id: Date.now() });
+      }
+
+      function switchLanguage(nextLang) {
+        SoundEngine.click(soundEnabled);
+        setLang(nextLang);
+        const label = TRANSLATIONS[nextLang]?.langName || nextLang;
+        showToast(`Language: ${label}`, 'info');
+      }
+
+      useEffect(() => {
+        if (!toast) return;
+        const timer = setTimeout(() => setToast(null), 4000);
+        return () => clearTimeout(timer);
+      }, [toast]);
+
+      // Free Jobs filters
+      const [freeSearch, setFreeSearch] = useState('');
+      const [freeCategory, setFreeCategory] = useState('All');
+      const [freeLocation, setFreeLocation] = useState('All');
+      const [freeType, setFreeType] = useState('All');
+      const [freeMineOnly, setFreeMineOnly] = useState(false);
+
+      // VIP Jobs filters
+      const [vipSearch, setVipSearch] = useState('');
+      const [vipCategory, setVipCategory] = useState('All');
+      const [vipLocation, setVipLocation] = useState('All');
+      const [vipSalaryFilter, setVipSalaryFilter] = useState('All');
+      const [vipMineOnly, setVipMineOnly] = useState(false);
+
+      // Modals
+      const [selectedJob, setSelectedJob] = useState(null);
+      const [applyModalJob, setApplyModalJob] = useState(null);
+      const [applyNote, setApplyNote] = useState('');
+      const [messageModalJob, setMessageModalJob] = useState(null);
+      const [directMessages, setDirectMessages] = useState([
+        {
+          id: 'MSG-1',
+          jobTitle: 'Junior Frontend & UI Support Assistant',
+          sender: 'Amina Hassan',
+          senderEmail: 'seeker@taqwa.example',
+          recipient: 'TAQWA CENTER Manager Office',
+          text: 'Hello! Is this role open to candidates available to start next week?',
+          time: '10:15 AM',
+          replies: [
+            {
+              id: 'REP-1',
+              author: 'Khaliil Muhumed Abdulahi (Manager)',
+              text: 'Wa alaikum assalam Amina! Yes, the employer is actively reviewing candidates who can start next week.',
+              time: '10:22 AM',
+            },
+          ],
+        },
+        {
+          id: 'MSG-2',
+          jobTitle: 'VIP Membership Verification Inquiry',
+          sender: 'Yusuf Ali',
+          senderEmail: 'yusuf.ali@taqwa.example',
+          recipient: 'TAQWA CENTER Manager Office',
+          text: 'Assalamu alaikum Manager, I just sent my E-Birr payment receipt EB-9910234. Please confirm once activated.',
+          time: '11:40 AM',
+          replies: [],
+        },
+      ]);
+      const [messageDraft, setMessageDraft] = useState('');
+      const [replyDrafts, setReplyDrafts] = useState({});
+      const [supportModalOpen, setSupportModalOpen] = useState(false);
+      const [supportSubject, setSupportSubject] = useState('General Inquiry / Support');
+      const [supportBody, setSupportBody] = useState('');
+      const [managerPhotoUrl, setManagerPhotoUrl] = useState('');
+
+      const [vipPaymentModal, setVipPaymentModal] = useState({
+        open: false,
+        planType: 'JOB_SEEKER',
+      });
+      const [paymentForm, setPaymentForm] = useState({
+        method: 'E-Birr',
+        reference: '',
+        receiptName: 'payment_receipt.png',
+      });
+
+      // Post Job form state
+      const [postForm, setPostForm] = useState({
+        tier: 'FREE',
+        title: '',
+        company: '',
+        category: 'Information Technology',
+        location: 'Addis Ababa',
+        employmentType: 'Full-Time',
+        salary: '',
+        deadline: '2027-01-20',
+        contact: '',
+        skills: '',
+        description: '',
+        experience: '2+ years relevant experience',
+        qualifications: 'Relevant diploma, degree, or proven portfolio',
+      });
+
+      // Dashboard & Admin tabs
+      const [dashboardTab, setDashboardTab] = useState('overview');
+      const [adminTab, setAdminTab] = useState('payments');
+      const [newCategoryName, setNewCategoryName] = useState('');
+
+      // Auth modal state & Mascot reaction state
+      const [authForm, setAuthForm] = useState({
+        name: '',
+        email: '',
+        password: '',
+        role: 'JOB_SEEKER',
+      });
+      const [focusedField, setFocusedField] = useState('');
+      const [showPassword, setShowPassword] = useState(false);
+      const [authStatusMsg, setAuthStatusMsg] = useState('');
+
+      const authMascotMood = useMemo(() => {
+        if (authStatusMsg === 'success') return 'success';
+        if (authStatusMsg === 'invalidEmail') return 'invalidEmail';
+        if (authStatusMsg === 'wrongPassword') return 'wrongPassword';
+        if (focusedField === 'password' && showPassword) return 'passwordVisible';
+        if (focusedField === 'password') return 'coveringEyes';
+        if (focusedField === 'email') return 'typingEmail';
+        return 'idle';
+      }, [authStatusMsg, focusedField, showPassword]);
+
+      // Filtered Free Jobs
+      const uniqueFreeLocations = useMemo(
+        () => ['All', ...Array.from(new Set(freeJobs.map((j) => j.location)))],
+        [freeJobs]
+      );
+
+      const filteredFreeJobs = useMemo(() => {
+        return freeJobs.filter((j) => {
+          const q = freeSearch.trim().toLowerCase();
+          const matchQ =
+            !q ||
+            j.title.toLowerCase().includes(q) ||
+            j.company.toLowerCase().includes(q) ||
+            j.skills.some((s) => s.toLowerCase().includes(q));
+          const matchCat = freeCategory === 'All' || j.category === freeCategory;
+          const matchLoc = freeLocation === 'All' || j.location === freeLocation;
+          const matchType = freeType === 'All' || j.employmentType === freeType;
+          const matchMine = !freeMineOnly || j.isMine;
+          return matchQ && matchCat && matchLoc && matchType && matchMine;
+        });
+      }, [freeJobs, freeSearch, freeCategory, freeLocation, freeType, freeMineOnly]);
+
+      // Filtered VIP Jobs
+      const uniqueVipLocations = useMemo(
+        () => ['All', ...Array.from(new Set(vipJobs.map((j) => j.location)))],
+        [vipJobs]
+      );
+
+      const filteredVipJobs = useMemo(() => {
+        return vipJobs.filter((j) => {
+          const q = vipSearch.trim().toLowerCase();
+          const matchQ =
+            !q ||
+            j.title.toLowerCase().includes(q) ||
+            j.company.toLowerCase().includes(q) ||
+            j.skills.some((s) => s.toLowerCase().includes(q));
+          const matchCat = vipCategory === 'All' || j.category === vipCategory;
+          const matchLoc = vipLocation === 'All' || j.location === vipLocation;
+          const matchMine = !vipMineOnly || j.isMine;
+          const numericSal = parseInt((j.salary || '0').replace(/[^0-9]/g, ''), 10) || 0;
+          const matchSal =
+            vipSalaryFilter === 'All' ||
+            (vipSalaryFilter === '1000+' && numericSal >= 1000) ||
+            (vipSalaryFilter === 'Under 1000' && numericSal < 1000);
+          return matchQ && matchCat && matchLoc && matchMine && matchSal;
+        });
+      }, [vipJobs, vipSearch, vipCategory, vipLocation, vipMineOnly, vipSalaryFilter]);
+
+      function navigateTo(pageId) {
+        SoundEngine.click(soundEnabled);
+        setActivePage(pageId);
+        setMobileMenuOpen(false);
+        window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
+      }
+
+      function handleQuickRoleSwitch(role) {
+        SoundEngine.welcome(soundEnabled);
+        if (role === 'JOB_SEEKER') {
+          setCurrentUser({
+            name: 'Amina Hassan',
+            email: 'seeker@taqwa.example',
+            role: 'JOB_SEEKER',
+            loggedIn: true,
+            vipJobSeekerActive: true,
+            vipEmployerActive: false,
+            vipExpiryDate: '2027-01-13',
+            priorityNotifications: true,
+          });
+          showToast('Signed in as Demo Job Seeker (VIP Active)', 'success');
+        } else if (role === 'EMPLOYER') {
+          setCurrentUser({
+            name: 'Abdirahman Farah',
+            email: 'employer@taqwa.example',
+            role: 'EMPLOYER',
+            loggedIn: true,
+            vipJobSeekerActive: false,
+            vipEmployerActive: true,
+            vipExpiryDate: '2027-01-13',
+            priorityNotifications: true,
+          });
+          showToast('Signed in as Demo Employer / Owner (VIP Active)', 'success');
+        } else if (role === 'ADMIN') {
+          setCurrentUser({
+            name: 'Khaliil Muhumed Abdulahi',
+            email: 'admin@taqwa.example',
+            role: 'ADMIN',
+            loggedIn: true,
+            vipJobSeekerActive: true,
+            vipEmployerActive: true,
+            vipExpiryDate: '2027-12-31',
+            priorityNotifications: true,
+          });
+          setActivePage('admin');
+          showToast('Signed in as Administrator', 'success');
+        }
+      }
+
+      async function handleAuthSubmit(e) {
+        e.preventDefault();
+        if (!authForm.email.includes('@')) {
+          setAuthStatusMsg('invalidEmail');
+          return;
+        }
+        if (authForm.password.length < 4) {
+          setAuthStatusMsg('wrongPassword');
+          return;
+        }
+        setAuthStatusMsg('success');
+        SoundEngine.celebration(soundEnabled);
+
+        const role = authForm.email.toLowerCase().includes('admin')
+          ? 'ADMIN'
+          : authMode === 'signup'
+          ? authForm.role
+          : authForm.email.toLowerCase().includes('employer')
+          ? 'EMPLOYER'
+          : 'JOB_SEEKER';
+
+        const displayName =
+          authForm.name.trim() ||
+          authForm.email
+            .split('@')[0]
+            .replace(/[._]/g, ' ')
+            .replace(/\b\w/g, (c) => c.toUpperCase());
+
+        await FirebaseAdapter.signIn(authForm.email, authForm.password);
+
+        setTimeout(() => {
+          setCurrentUser({
+            name: displayName,
+            email: authForm.email,
+            role,
+            loggedIn: true,
+            vipJobSeekerActive: role === 'ADMIN',
+            vipEmployerActive: role === 'ADMIN',
+            vipExpiryDate: role === 'ADMIN' ? '2027-12-31' : null,
+            priorityNotifications: true,
+          });
+          setAuthModalOpen(false);
+          setAuthStatusMsg('');
+          showToast(`Welcome, ${displayName}!`, 'success');
+        }, 550);
+      }
+
+      function confirmLogout() {
+        SoundEngine.logout(soundEnabled);
+        setCurrentUser({
+          name: 'Guest Visitor',
+          email: '',
+          role: 'GUEST',
+          loggedIn: false,
+          vipJobSeekerActive: false,
+          vipEmployerActive: false,
+          vipExpiryDate: null,
+          priorityNotifications: true,
+        });
+        setLogoutModalOpen(false);
+        setActivePage('home');
+        showToast('You have been signed out safely.', 'info');
+      }
+
+      function toggleSaveJob(jobId) {
+        SoundEngine.click(soundEnabled);
+        setSavedJobIds((prev) =>
+          prev.includes(jobId) ? prev.filter((id) => id !== jobId) : [...prev, jobId]
+        );
+        showToast(
+          savedJobIds.includes(jobId) ? 'Removed from saved jobs' : 'Job saved to your dashboard!',
+          'info'
+        );
+      }
+
+      function handleApplySubmit(e) {
+        e.preventDefault();
+        if (!applyModalJob) return;
+        const newApp = {
+          id: `APP-${Date.now()}`,
+          jobId: applyModalJob.id,
+          jobTitle: applyModalJob.title,
+          jobTier: applyModalJob.tier,
+          applicantName: currentUser.loggedIn ? currentUser.name : 'Guest Job Seeker',
+          applicantEmail: currentUser.loggedIn ? currentUser.email : 'applicant@taqwa.example',
+          note: applyNote.trim() || 'Interested in this position and ready for interview.',
+          status: 'Received',
+          date: new Date().toISOString().slice(0, 10),
+        };
+        setApplications((prev) => [newApp, ...prev]);
+        SoundEngine.applause(soundEnabled);
+        setApplyNote('');
+        setApplyModalJob(null);
+        showToast(`Application submitted for ${newApp.jobTitle}!`, 'success');
+      }
+
+      function handleSendMessage(e) {
+        e.preventDefault();
+        if (!messageModalJob || !messageDraft.trim()) return;
+        const newMsg = {
+          id: `MSG-${Date.now()}`,
+          jobTitle: messageModalJob.title,
+          sender: currentUser.loggedIn ? currentUser.name : 'Prospective Candidate',
+          senderEmail: currentUser.loggedIn ? currentUser.email : 'visitor@taqwa.example',
+          recipient: messageModalJob.company,
+          text: messageDraft.trim(),
+          time: 'Just now',
+          replies: [],
+        };
+        setDirectMessages((prev) => [newMsg, ...prev]);
+        SoundEngine.notify(soundEnabled);
+        setMessageDraft('');
+        setMessageModalJob(null);
+        showToast(`Message sent to ${messageModalJob.company}!`, 'success');
+      }
+
+      function handleSupportMessageSubmit(e) {
+        e.preventDefault();
+        if (!supportBody.trim()) return;
+        const newMsg = {
+          id: `MSG-${Date.now()}`,
+          jobTitle: supportSubject.trim() || 'Direct Message to Manager Office',
+          sender: currentUser.loggedIn ? currentUser.name : 'Platform Visitor',
+          senderEmail: currentUser.loggedIn ? currentUser.email : 'user@taqwa.example',
+          recipient: 'TAQWA CENTER Manager Office',
+          text: supportBody.trim(),
+          time: 'Just now',
+          replies: [],
+        };
+        setDirectMessages((prev) => [newMsg, ...prev]);
+        SoundEngine.notify(soundEnabled);
+        setSupportBody('');
+        setSupportModalOpen(false);
+        showToast('Your message has been sent to the Manager Office!', 'success');
+      }
+
+      function handleReplyToMessage(messageId) {
+        const draft = (replyDrafts[messageId] || '').trim();
+        if (!draft) return;
+        const authorLabel =
+          currentUser.role === 'ADMIN'
+            ? `${currentUser.name} (Manager)`
+            : currentUser.loggedIn
+            ? currentUser.name
+            : 'Khaliil Muhumed Abdulahi (Manager)';
+
+        setDirectMessages((prev) =>
+          prev.map((m) =>
+            m.id === messageId
+              ? {
+                  ...m,
+                  replies: [
+                    ...(m.replies || []),
+                    {
+                      id: `REP-${Date.now()}`,
+                      author: authorLabel,
+                      text: draft,
+                      time: 'Just now',
+                    },
+                  ],
+                }
+              : m
+          )
+        );
+        setReplyDrafts((prev) => ({ ...prev, [messageId]: '' }));
+        SoundEngine.celebration(soundEnabled);
+        showToast('Reply sent to user!', 'success');
+      }
+
+      function handleManagerPhotoUpload(e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const objectUrl = URL.createObjectURL(file);
+        setManagerPhotoUrl(objectUrl);
+        SoundEngine.celebration(soundEnabled);
+        showToast('Manager office photo updated!', 'success');
+      }
+
+      function handleVipPaymentSubmit(e) {
+        e.preventDefault();
+        if (!paymentForm.reference.trim()) return;
+        const isEmployer = vipPaymentModal.planType === 'EMPLOYER';
+        const newPayment = {
+          id: `PAY-${Math.floor(1000 + Math.random() * 9000)}`,
+          userEmail: currentUser.loggedIn ? currentUser.email : 'member@taqwa.example',
+          userName: currentUser.loggedIn ? currentUser.name : 'New VIP Member',
+          role: isEmployer ? 'EMPLOYER' : 'JOB_SEEKER',
+          plan: isEmployer ? 'Employer VIP' : 'Job Seeker VIP',
+          amount: isEmployer ? pricing.employerVip : pricing.jobSeekerVip,
+          method: paymentForm.method,
+          reference: paymentForm.reference.trim(),
+          receiptName: paymentForm.receiptName.trim() || 'receipt_upload.png',
+          status: 'PENDING',
+          submittedAt: new Date().toISOString().slice(0, 10),
+          activatedDays: 30,
+          expiresAt: null,
+        };
+        setPayments((prev) => [newPayment, ...prev]);
+        SoundEngine.notify(soundEnabled);
+        setPaymentForm({ method: 'E-Birr', reference: '', receiptName: 'payment_receipt.png' });
+        setVipPaymentModal({ open: false, planType: 'JOB_SEEKER' });
+        showToast('Payment receipt submitted! Admin can approve it in Admin Panel.', 'success');
+      }
+
+      function handlePaymentDecision(paymentId, decision) {
+        SoundEngine.celebration(soundEnabled);
+        const expiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        setPayments((prev) =>
+          prev.map((p) => {
+            if (p.id !== paymentId) return p;
+            if (decision === 'APPROVED') {
+              if (p.role === 'EMPLOYER') {
+                setCurrentUser((u) => ({ ...u, vipEmployerActive: true, vipExpiryDate: expiry }));
+              } else {
+                setCurrentUser((u) => ({ ...u, vipJobSeekerActive: true, vipExpiryDate: expiry }));
+              }
+            }
+            return {
+              ...p,
+              status: decision,
+              expiresAt: decision === 'APPROVED' ? expiry : null,
+            };
+          })
+        );
+        showToast(`Payment ${paymentId} marked as ${decision}.`, 'success');
+      }
+
+      function handlePostJobSubmit(e) {
+        e.preventDefault();
+        if (!postForm.title.trim() || !postForm.company.trim() || !postForm.description.trim()) {
+          showToast('Please fill in Title, Company, and Description.', 'error');
+          return;
+        }
+        if (postForm.tier === 'VIP' && !currentUser.vipEmployerActive && currentUser.role !== 'ADMIN') {
+          setVipPaymentModal({ open: true, planType: 'EMPLOYER' });
+          showToast(`Employer VIP ($${pricing.employerVip}/mo) is required to publish VIP Jobs.`, 'info');
+          return;
+        }
+
+        const skillsArr = postForm.skills
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+        const createdJob = {
+          id: `${postForm.tier.toLowerCase()}-${Date.now()}`,
+          title: postForm.title.trim(),
+          company: postForm.company.trim(),
+          location: postForm.location.trim() || 'Addis Ababa',
+          category: postForm.category,
+          employmentType: postForm.employmentType,
+          salary: postForm.salary.trim() || 'Competitive',
+          deadline: postForm.deadline,
+          contact: postForm.contact.trim() || 'hiring@taqwa.example.com',
+          skills: skillsArr.length ? skillsArr : ['Communication', 'Teamwork'],
+          description: postForm.description.trim(),
+          experience: postForm.experience,
+          qualifications: postForm.qualifications,
+          postedBy: currentUser.email || 'employer@taqwa.example',
+          isMine: true,
+          tier: postForm.tier,
+        };
+
+        if (postForm.tier === 'VIP') {
+          setVipJobs((prev) => [createdJob, ...prev]);
+          navigateTo('vip-jobs');
+        } else {
+          setFreeJobs((prev) => [createdJob, ...prev]);
+          navigateTo('free-jobs');
+        }
+
+        SoundEngine.celebration(soundEnabled);
+        setPostForm({
+          tier: 'FREE',
+          title: '',
+          company: '',
+          category: 'Information Technology',
+          location: 'Addis Ababa',
+          employmentType: 'Full-Time',
+          salary: '',
+          deadline: '2027-01-20',
+          contact: '',
+          skills: '',
+          description: '',
+          experience: '2+ years relevant experience',
+          qualifications: 'Relevant diploma, degree, or proven portfolio',
+        });
+        showToast(`${createdJob.tier} Job "${createdJob.title}" published live!`, 'success');
+      }
+
+      function handleCopyText(text, label) {
+        const temp = document.createElement('textarea');
+        temp.value = text;
+        document.body.appendChild(temp);
+        temp.select();
+        try {
+          document.execCommand('copy');
+          SoundEngine.click(soundEnabled);
+          showToast(`${label}: ${text}`, 'success');
+        } catch (err) {
+          showToast(`${label}: ${text}`, 'info');
+        }
+        document.body.removeChild(temp);
+      }
+
+      return (
+        <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
+          <div className="min-h-screen flex flex-col bg-white text-slate-900">
+            {/* BIG WELCOME OVERLAY WITH STAR SMILE & LET'S START BUTTON */}
+            <AnimatePresence>
+              {showWelcomeScreen && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0, y: -20 }}
+                  className="fixed inset-0 z-50 bg-gradient-to-br from-royal-50 via-white to-taqwaOrange-50 flex items-center justify-center p-4 overflow-y-auto"
+                >
+                  <div className="max-w-2xl w-full bg-white rounded-3xl shadow-2xl border border-slate-200 p-6 sm:p-10 text-center space-y-5">
+                    <WelcomeOpenHandsCharacter reducedMotion={reducedMotion} />
+
+                    <div className="space-y-2">
+                      <h1 className="text-3xl sm:text-5xl font-black text-royal-900 tracking-tight">
+                        {t.welcomeTitle} <span className="text-taqwaOrange-500">TAQWA CENTER</span>
+                      </h1>
+                      <p className="text-sm sm:text-base text-slate-600 max-w-xl mx-auto">
+                        {t.welcomeSub}
+                      </p>
+                    </div>
+
+                    {/* Multi-Language Switcher on Welcome Screen */}
+                    <div className="flex justify-center">
+                      <div className="inline-flex items-center gap-1 bg-slate-100 p-1.5 rounded-2xl border border-slate-200">
+                        {[
+                          { code: 'en', label: 'English' },
+                          { code: 'am', label: 'አማርኛ' },
+                          { code: 'so', label: 'Soomaali' },
+                        ].map((item) => (
+                          <button
+                            key={item.code}
+                            type="button"
+                            onClick={() => switchLanguage(item.code)}
+                            className={`px-4 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold transition ${
+                              lang === item.code
+                                ? 'bg-royal-600 text-white shadow-sm'
+                                : 'text-slate-600 hover:text-royal-800'
+                            }`}
+                          >
+                            {item.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Prominent Let's Start Button */}
+                    <div className="flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          SoundEngine.welcome(soundEnabled);
+                          setShowWelcomeScreen(false);
+                        }}
+                        className="px-8 py-4 rounded-2xl bg-gradient-to-r from-royal-600 via-royal-700 to-taqwaOrange-500 hover:opacity-95 text-white font-black text-base sm:text-lg shadow-xl transition transform hover:scale-[1.02] flex items-center gap-2.5"
+                      >
+                        <span>✨ Let's Start</span>
+                        <span>→</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                      <button
+                        onClick={() => {
+                          SoundEngine.welcome(soundEnabled);
+                          setShowWelcomeScreen(false);
+                          navigateTo('free-jobs');
+                        }}
+                        className="p-4 rounded-2xl bg-royal-600 hover:bg-royal-700 text-white font-extrabold text-sm shadow-soft-royal transition"
+                      >
+                        {t.btnExploreFree}
+                        <span className="block text-[11px] font-medium text-blue-100 mt-0.5">
+                          No membership required
+                        </span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          SoundEngine.welcome(soundEnabled);
+                          setShowWelcomeScreen(false);
+                          navigateTo('vip-jobs');
+                        }}
+                        className="p-4 rounded-2xl bg-taqwaOrange-500 hover:bg-taqwaOrange-600 text-white font-extrabold text-sm shadow-soft-orange transition"
+                      >
+                        {t.btnDiscoverVip}
+                        <span className="block text-[11px] font-medium text-orange-100 mt-0.5">
+                          Seeker ${pricing.jobSeekerVip}/mo • Owner ${pricing.employerVip}/mo
+                        </span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          SoundEngine.click(soundEnabled);
+                          setShowWelcomeScreen(false);
+                          setAuthMode('login');
+                          setAuthModalOpen(true);
+                        }}
+                        className="p-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-royal-900 font-extrabold text-sm transition"
+                      >
+                        {t.btnSignInAccount}
+                        <span className="block text-[11px] font-medium text-slate-500 mt-0.5">
+                          Job Seeker, Owner, or Admin
+                        </span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center justify-center gap-4 text-xs text-slate-500 pt-1">
+                      <button
+                        onClick={() => setSoundEnabled((v) => !v)}
+                        className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 font-semibold"
+                      >
+                        {soundEnabled ? '🔊 Audio: ON' : '🔇 Audio: OFF'}
+                      </button>
+                      <button
+                        onClick={() => {
+                          SoundEngine.welcome(soundEnabled);
+                          setShowWelcomeScreen(false);
+                        }}
+                        className="font-bold text-royal-700 hover:underline"
+                      >
+                        {t.enterHome}
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* STICKY HEADER & NAVIGATION (BLUE WITH WHITE BOLD TEXT) */}
+            <header className="sticky top-0 z-40 bg-royal-700 text-white shadow-lg border-b border-royal-800">
+              <div className="bg-royal-900 text-white text-xs py-1.5 px-4 border-b border-royal-800">
+                <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    <span className="inline-flex items-center gap-1.5 font-extrabold text-white">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                      {t.freeBanner}
+                    </span>
+                    <span className="hidden sm:inline text-blue-300">|</span>
+                    <span className="hidden md:inline text-white font-bold">
+                      VIP Seeker: ${pricing.jobSeekerVip}/mo • VIP Owner: ${pricing.employerVip}/mo
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2 sm:gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        SoundEngine.click(soundEnabled);
+                        setSupportModalOpen(true);
+                      }}
+                      className="px-2.5 py-0.5 rounded-lg bg-taqwaOrange-500 hover:bg-taqwaOrange-600 text-white text-[11px] font-extrabold transition"
+                    >
+                      ✉ Message Manager
+                    </button>
+
+                    <div
+                      className="inline-flex items-center bg-royal-800 border border-royal-600 rounded-lg p-0.5"
+                      role="group"
+                      aria-label="Language Switcher"
+                    >
+                      {[
+                        { code: 'en', label: 'EN' },
+                        { code: 'am', label: 'አማርኛ' },
+                        { code: 'so', label: 'SO' },
+                      ].map((item) => (
+                        <button
+                          key={item.code}
+                          type="button"
+                          onClick={() => switchLanguage(item.code)}
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold transition ${
+                            lang === item.code
+                              ? 'bg-taqwaOrange-500 text-white shadow-sm'
+                              : 'text-white hover:bg-royal-700'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      onClick={() => setSoundEnabled((v) => !v)}
+                      className="text-white hover:text-taqwaOrange-300 transition font-bold"
+                      title="Toggle Sound Effects"
+                    >
+                      {soundEnabled ? '🔊' : '🔇'}
+                    </button>
+                    <button
+                      onClick={() => setReducedMotion((v) => !v)}
+                      className="hidden sm:inline text-white hover:text-taqwaOrange-300 transition font-bold"
+                    >
+                      {reducedMotion ? 'Motion: Reduced' : 'Motion: Full'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
+                <button onClick={() => navigateTo('home')} className="text-left focus:outline-none">
+                  <TaqwaLogo size="md" lightText={true} taglineText={t.tagline} />
+                </button>
+
+                <nav className="hidden lg:flex items-center gap-1.5">
+                  {[
+                    { id: 'home', label: t.navHome },
+                    { id: 'free-jobs', label: t.navFree, badge: freeJobs.length },
+                    { id: 'vip-jobs', label: t.navVip, badge: vipJobs.length, vip: true },
+                    { id: 'post-job', label: t.navPost },
+                    { id: 'dashboard', label: t.navDashboard },
+                    { id: 'admin', label: `${t.navAdmin} (${directMessages.length})` },
+                  ].map((item) => {
+                    const active = activePage === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => navigateTo(item.id)}
+                        className={`px-3.5 py-2 rounded-xl text-sm font-extrabold text-white transition flex items-center gap-1.5 ${
+                          active
+                            ? item.vip
+                              ? 'bg-taqwaOrange-500 shadow-soft-orange'
+                              : 'bg-royal-900 ring-2 ring-white/40 shadow-md'
+                            : 'hover:bg-royal-600'
+                        }`}
+                      >
+                        <span>{item.label}</span>
+                        {item.badge !== undefined && (
+                          <span
+                            className={`text-[11px] px-1.5 py-0.5 rounded-full font-extrabold ${
+                              active
+                                ? 'bg-white/25 text-white'
+                                : item.vip
+                                ? 'bg-taqwaOrange-500 text-white'
+                                : 'bg-royal-900 text-white'
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </nav>
+
+                <div className="hidden sm:flex items-center gap-2.5">
+                  {currentUser.loggedIn ? (
+                    <div className="flex items-center gap-2 bg-royal-800 border border-royal-600 px-3 py-1.5 rounded-2xl">
+                      <div className="text-right leading-tight">
+                        <div className="text-xs font-extrabold text-white">{currentUser.name}</div>
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-blue-100">
+                          {currentUser.role.replace('_', ' ')}
+                          {(currentUser.vipJobSeekerActive || currentUser.vipEmployerActive) && (
+                            <span className="ml-1 text-taqwaOrange-300">• VIP</span>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => {
+                          SoundEngine.click(soundEnabled);
+                          setLogoutModalOpen(true);
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold transition"
+                      >
+                        {t.logout}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        SoundEngine.click(soundEnabled);
+                        setAuthMode('login');
+                        setAuthModalOpen(true);
+                      }}
+                      className="px-4 py-2.5 rounded-xl bg-taqwaOrange-500 hover:bg-taqwaOrange-600 text-white text-sm font-extrabold shadow-md transition"
+                    >
+                      {t.signInJoin}
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  onClick={() => setMobileMenuOpen((o) => !o)}
+                  className="lg:hidden p-2.5 rounded-xl bg-royal-800 text-white hover:bg-royal-900"
+                  aria-label="Toggle Menu"
+                >
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    {mobileMenuOpen ? (
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12" />
+                    ) : (
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M4 6h16M4 12h16M4 18h16" />
+                    )}
+                  </svg>
+                </button>
+              </div>
+
+              {/* Mobile Dropdown Menu */}
+              <AnimatePresence>
+                {mobileMenuOpen && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    className="lg:hidden border-t border-royal-600 bg-royal-800 px-4 py-4 space-y-2 overflow-hidden"
+                  >
+                    <div className="flex items-center justify-between bg-royal-900 p-2 rounded-xl border border-royal-700 mb-2">
+                      <span className="text-xs font-extrabold text-white px-2">Language:</span>
+                      <div className="flex gap-1">
+                        {[
+                          { code: 'en', label: 'English' },
+                          { code: 'am', label: 'አማርኛ' },
+                          { code: 'so', label: 'Soomaali' },
+                        ].map((item) => (
+                          <button
+                            key={item.code}
+                            type="button"
+                            onClick={() => switchLanguage(item.code)}
+                            className={`px-2.5 py-1.5 rounded-lg text-xs font-extrabold ${
+                              lang === item.code ? 'bg-taqwaOrange-500 text-white' : 'bg-royal-800 text-white border border-royal-600'
+                            }`}
+                          >
+                            {item.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {[
+                      { id: 'home', label: t.navHome },
+                      { id: 'free-jobs', label: `${t.navFree} — ${freeJobs.length}` },
+                      { id: 'vip-jobs', label: `${t.navVip} — ${vipJobs.length}` },
+                      { id: 'post-job', label: t.navPost },
+                      { id: 'dashboard', label: t.navDashboard },
+                      { id: 'admin', label: `${t.navAdmin} (${directMessages.length})` },
+                    ].map((item) => (
+                      <button
+                        key={item.id}
+                        onClick={() => navigateTo(item.id)}
+                        className={`w-full text-left px-4 py-3 rounded-xl font-extrabold text-sm text-white ${
+                          activePage === item.id ? 'bg-taqwaOrange-500' : 'bg-royal-700 hover:bg-royal-600'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </header>
+
+            {/* MAIN CONTENT */}
+            <main className="flex-1">
+              {activePage === 'home' && (
+                <div>
+                  <section className="relative overflow-hidden bg-gradient-to-br from-royal-50 via-white to-taqwaOrange-50 border-b border-slate-100 py-14 sm:py-20">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+                      <div className="lg:col-span-7 space-y-6">
+                        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-royal-200 shadow-sm text-xs font-bold text-royal-800">
+                          <span className="w-2 h-2 rounded-full bg-taqwaOrange-500"></span>
+                          {t.heroBadge}
+                        </div>
+
+                        <h1 className="text-3xl sm:text-5xl font-black text-slate-900 tracking-tight leading-[1.12]">
+                          {t.heroHeading1} <span className="text-royal-700">{t.heroOwners}</span> {t.heroAnd}{' '}
+                          <span className="text-taqwaOrange-500">{t.heroSeekers}</span> {t.heroTrust}
+                        </h1>
+
+                        <p className="text-base sm:text-lg text-slate-600 max-w-2xl leading-relaxed">
+                          {t.heroSub}
+                        </p>
+
+                        <div className="flex flex-wrap gap-3.5 pt-1">
+                          <button
+                            onClick={() => navigateTo('free-jobs')}
+                            className="px-6 py-3.5 rounded-2xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-sm sm:text-base shadow-soft-royal transition"
+                          >
+                            {t.ctaFree}
+                          </button>
+                          <button
+                            onClick={() => navigateTo('vip-jobs')}
+                            className="px-6 py-3.5 rounded-2xl bg-taqwaOrange-500 hover:bg-taqwaOrange-600 text-white font-bold text-sm sm:text-base shadow-soft-orange transition"
+                          >
+                            {t.ctaVip}
+                          </button>
+                          <button
+                            onClick={() => navigateTo('post-job')}
+                            className="px-6 py-3.5 rounded-2xl bg-white hover:bg-slate-50 text-royal-800 border border-slate-300 font-bold text-sm sm:text-base transition"
+                          >
+                            {t.ctaPost}
+                          </button>
+                        </div>
+
+                        <div className="pt-3">
+                          <div className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+                            Instant Role Preview (One-Click Demo Switch):
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              onClick={() => handleQuickRoleSwitch('JOB_SEEKER')}
+                              className="px-3 py-1.5 rounded-xl bg-royal-100 hover:bg-royal-200 text-royal-800 text-xs font-bold transition"
+                            >
+                              Demo Job Seeker (VIP)
+                            </button>
+                            <button
+                              onClick={() => handleQuickRoleSwitch('EMPLOYER')}
+                              className="px-3 py-1.5 rounded-xl bg-taqwaOrange-100 hover:bg-taqwaOrange-200 text-taqwaOrange-800 text-xs font-bold transition"
+                            >
+                              Demo Employer / Owner (VIP)
+                            </button>
+                            <button
+                              onClick={() => handleQuickRoleSwitch('ADMIN')}
+                              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition"
+                            >
+                              Demo Administrator
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="lg:col-span-5">
+                        <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-xl space-y-5">
+                          <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                            <div>
+                              <h2 className="text-lg font-black text-slate-900">Transparent Platform Tiers</h2>
+                              <p className="text-xs text-slate-500">Clear separation between Free and VIP access</p>
+                            </div>
+                            <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-extrabold">
+                              100% Clear Terms
+                            </span>
+                          </div>
+
+                          <div className="p-4 rounded-2xl bg-royal-50 border border-royal-100">
+                            <div className="flex items-center justify-between">
+                              <span className="font-extrabold text-royal-900 text-sm">FREE JOBS MARKETPLACE</span>
+                              <span className="px-2.5 py-0.5 rounded-full bg-royal-600 text-white text-xs font-black">
+                                $0 / FREE
+                              </span>
+                            </div>
+                            <p className="mt-1.5 text-xs text-slate-600">
+                              Search, save, message owners, and apply to all Free Jobs with zero payment or membership required.
+                            </p>
+                          </div>
+
+                          <div className="p-4 rounded-2xl bg-taqwaOrange-50 border border-taqwaOrange-200">
+                            <div className="flex items-center justify-between">
+                              <span className="font-extrabold text-taqwaOrange-900 text-sm">JOB SEEKER VIP</span>
+                              <span className="px-2.5 py-0.5 rounded-full bg-taqwaOrange-500 text-white text-xs font-black">
+                                ${pricing.jobSeekerVip} / month
+                              </span>
+                            </div>
+                            <p className="mt-1.5 text-xs text-slate-600">
+                              Unlock exclusive VIP job applications, priority alerts, and salary-tier filters (30 days per approval).
+                            </p>
+                          </div>
+
+                          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                            <div className="flex items-center justify-between">
+                              <span className="font-extrabold text-slate-900 text-sm">EMPLOYER / OWNER VIP</span>
+                              <span className="px-2.5 py-0.5 rounded-full bg-slate-900 text-white text-xs font-black">
+                                ${pricing.employerVip} / month
+                              </span>
+                            </div>
+                            <p className="mt-1.5 text-xs text-slate-600">
+                              Publish featured VIP job listings and manage priority applicants (30 days per approval).
+                            </p>
+                          </div>
+
+                          <div className="text-[11px] text-slate-500 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                            <strong>Agreement Commissions:</strong> Standard (${pricing.standardCommission}) and Premium (${pricing.premiumCommission}) agreement fees are separate placement agreements and distinct from monthly VIP subscriptions.
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section className="py-14 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
+                      <div>
+                        <span className="text-xs font-extrabold uppercase tracking-wider text-taqwaOrange-600">
+                          15 Active Sectors
+                        </span>
+                        <h2 className="text-2xl sm:text-3xl font-black text-slate-900 mt-1">
+                          {t.categoriesTitle}
+                        </h2>
+                      </div>
+                      <button
+                        onClick={() => navigateTo('free-jobs')}
+                        className="text-sm font-bold text-royal-700 hover:underline"
+                      >
+                        {t.viewAllListings}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+                      {categories.map((cat) => (
+                        <button
+                          key={cat}
+                          onClick={() => {
+                            setFreeCategory(cat);
+                            navigateTo('free-jobs');
+                          }}
+                          className="p-4 rounded-2xl bg-white hover:bg-royal-50 border border-slate-200 hover:border-royal-300 text-left transition group shadow-sm"
+                        >
+                          <div className="w-8 h-8 rounded-xl bg-royal-100 group-hover:bg-royal-600 text-royal-700 group-hover:text-white flex items-center justify-center font-black text-xs mb-2.5 transition">
+                            {cat.slice(0, 2).toUpperCase()}
+                          </div>
+                          <div className="font-bold text-xs sm:text-sm text-slate-800 group-hover:text-royal-900">
+                            {cat}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+
+                  <section className="py-14 bg-slate-50 border-t border-slate-200">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+                      {/* MANAGER'S OFFICE & DIRECT SUPPORT SHOWCASE */}
+                      <div className="bg-gradient-to-br from-royal-900 via-royal-800 to-slate-900 rounded-3xl p-6 sm:p-10 text-white shadow-2xl border border-royal-700 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                        <div className="lg:col-span-5 flex flex-col items-center">
+                          <div className="relative w-full max-w-sm rounded-3xl overflow-hidden border-4 border-taqwaOrange-500 shadow-2xl bg-slate-950 aspect-[4/3] flex items-center justify-center">
+                            {managerPhotoUrl ? (
+                              <img
+                                src={managerPhotoUrl}
+                                alt="Khaliil Muhumed Abdulahi — Manager Office"
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="p-6 text-center space-y-3 bg-gradient-to-br from-royal-900 via-slate-900 to-royal-950 w-full h-full flex flex-col items-center justify-center">
+                                <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-royal-600 to-taqwaOrange-500 flex items-center justify-center text-3xl font-black text-white shadow-lg border-2 border-white/30">
+                                  KM
+                                </div>
+                                <div>
+                                  <div className="text-xs font-extrabold uppercase tracking-widest text-taqwaOrange-400">
+                                    Create Something Amazing
+                                  </div>
+                                  <div className="text-base font-black text-white mt-0.5">
+                                    Khaliil Muhumed Abdulahi
+                                  </div>
+                                  <div className="text-[11px] text-blue-200">
+                                    Video Editing • Graphic Design • Logo Design
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                            <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-royal-700/90 backdrop-blur text-white text-[11px] font-extrabold border border-white/20">
+                              🏢 Manager Office
+                            </span>
+                          </div>
+
+                          <label className="mt-4 cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-extrabold transition">
+                            <span>📷 {managerPhotoUrl ? 'Change Manager Photo (k.jpg)' : 'Display My Photo (k.jpg) in Office'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={handleManagerPhotoUpload}
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
+
+                        <div className="lg:col-span-7 space-y-4">
+                          <span className="inline-block px-3.5 py-1 rounded-full bg-taqwaOrange-500 text-white text-xs font-extrabold uppercase tracking-wider">
+                            Executive Leadership & User Support Desk
+                          </span>
+                          <h2 className="text-2xl sm:text-4xl font-black text-white leading-tight">
+                            Welcome to the Manager's Office — <span className="text-taqwaOrange-400">TAQWA CENTER</span>
+                          </h2>
+                          <p className="text-sm sm:text-base text-blue-100 leading-relaxed">
+                            Led by <strong className="text-white">Khaliil Muhumed Abdulahi</strong>, our Manager's Office ensures every business owner and job seeker receives fast verification, fair opportunities, and direct responses to every question.
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                            <div className="p-3.5 rounded-2xl bg-white/10 border border-white/15">
+                              <div className="text-xs font-extrabold text-taqwaOrange-300">Big Dreams</div>
+                              <div className="text-xs text-blue-100 mt-0.5">Connecting talent with trusted owners</div>
+                            </div>
+                            <div className="p-3.5 rounded-2xl bg-white/10 border border-white/15">
+                              <div className="text-xs font-extrabold text-taqwaOrange-300">Better Skills</div>
+                              <div className="text-xs text-blue-100 mt-0.5">IT, Design, Video Editing & 15+ sectors</div>
+                            </div>
+                            <div className="p-3.5 rounded-2xl bg-white/10 border border-white/15">
+                              <div className="text-xs font-extrabold text-taqwaOrange-300">Greater Future</div>
+                              <div className="text-xs text-blue-100 mt-0.5">Direct replies from our support desk</div>
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap gap-3 pt-2">
+                            <button
+                              type="button"
+                              onClick={() => setSupportModalOpen(true)}
+                              className="px-5 py-3 rounded-2xl bg-taqwaOrange-500 hover:bg-taqwaOrange-600 text-white font-extrabold text-xs sm:text-sm shadow-lg transition"
+                            >
+                              ✉ Send Message to Manager Office
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAdminTab('messages');
+                                navigateTo('admin');
+                              }}
+                              className="px-5 py-3 rounded-2xl bg-white text-royal-900 hover:bg-blue-50 font-extrabold text-xs sm:text-sm shadow-lg transition"
+                            >
+                              💬 Open User Messages & Reply ({directMessages.length})
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
+                        <div className="lg:col-span-5 space-y-4">
+                          <span className="text-xs font-extrabold uppercase tracking-wider text-royal-700">
+                            Community Trust
+                          </span>
+                          <h2 className="text-2xl font-black text-slate-900">Voices from TAQWA CENTER</h2>
+                          <div className="space-y-3">
+                            {TESTIMONIALS.map((item, idx) => (
+                              <div key={idx} className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm">
+                                <p className="text-sm text-slate-700 italic">"{item.quote}"</p>
+                                <div className="mt-3 flex items-center justify-between">
+                                  <span className="font-bold text-xs text-slate-900">{item.name}</span>
+                                  <span className="text-[11px] font-semibold text-taqwaOrange-600">{item.role}</span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="lg:col-span-7 space-y-4">
+                          <span className="text-xs font-extrabold uppercase tracking-wider text-taqwaOrange-600">
+                            Frequently Asked Questions
+                          </span>
+                          <h2 className="text-2xl font-black text-slate-900">How Free & VIP Membership Work</h2>
+                          <div className="space-y-3">
+                            {FAQS.map((item, i) => (
+                              <div key={i} className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm">
+                                <h3 className="font-bold text-sm sm:text-base text-royal-900">{item.q}</h3>
+                                <p className="mt-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed">{item.a}</p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                </div>
+              )}
+
+              {activePage === 'free-jobs' && (
+                <section className="py-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                  <div className="bg-gradient-to-r from-royal-800 to-royal-600 rounded-3xl p-6 sm:p-8 text-white mb-8 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <span className="px-3 py-1 rounded-full bg-white/15 text-xs font-extrabold uppercase tracking-wider">
+                        100% Free Access • $0 Required
+                      </span>
+                      <h1 className="text-2xl sm:text-4xl font-black mt-2">{t.freeHubTitle}</h1>
+                      <p className="text-sm text-blue-100 mt-1">{t.freeHubSub}</p>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setPostForm((p) => ({ ...p, tier: 'FREE' }));
+                        navigateTo('post-job');
+                      }}
+                      className="px-5 py-3 rounded-2xl bg-taqwaOrange-500 hover:bg-taqwaOrange-600 text-white font-bold text-sm shadow-lg transition"
+                    >
+                      + Post a Free Job ($0)
+                    </button>
+                  </div>
+
+                  <div className="bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200 mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    <input
+                      type="text"
+                      value={freeSearch}
+                      onChange={(e) => setFreeSearch(e.target.value)}
+                      placeholder="Search title, company, skill..."
+                      className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm focus:outline-none focus:border-royal-600"
+                    />
+                    <select
+                      value={freeCategory}
+                      onChange={(e) => setFreeCategory(e.target.value)}
+                      className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm focus:outline-none focus:border-royal-600"
+                    >
+                      <option value="All">All Categories</option>
+                      {categories.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={freeLocation}
+                      onChange={(e) => setFreeLocation(e.target.value)}
+                      className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm focus:outline-none focus:border-royal-600"
+                    >
+                      {uniqueFreeLocations.map((loc) => (
+                        <option key={loc} value={loc}>{loc === 'All' ? 'All Locations' : loc}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={freeType}
+                      onChange={(e) => setFreeType(e.target.value)}
+                      className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm focus:outline-none focus:border-royal-600"
+                    >
+                      <option value="All">All Job Types</option>
+                      <option value="Full-Time">Full-Time</option>
+                      <option value="Part-Time">Part-Time</option>
+                      <option value="Remote">Remote</option>
+                      <option value="Contract">Contract</option>
+                    </select>
+                    <label className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={freeMineOnly}
+                        onChange={(e) => setFreeMineOnly(e.target.checked)}
+                        className="rounded text-royal-600"
+                      />
+                      <span>My Posted Jobs Only</span>
+                    </label>
+                  </div>
+
+                  {filteredFreeJobs.length === 0 ? (
+                    <div className="p-12 text-center bg-slate-50 rounded-3xl border border-slate-200">
+                      <p className="text-slate-600 font-bold">No free jobs match your current filters.</p>
+                      <button
+                        onClick={() => {
+                          setFreeSearch('');
+                          setFreeCategory('All');
+                          setFreeLocation('All');
+                          setFreeType('All');
+                          setFreeMineOnly(false);
+                        }}
+                        className="mt-3 px-4 py-2 rounded-xl bg-royal-600 text-white text-xs font-bold"
+                      >
+                        Reset Filters
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                      {filteredFreeJobs.map((job) => {
+                        const isSaved = savedJobIds.includes(job.id);
+                        return (
+                          <div
+                            key={job.id}
+                            className="p-6 rounded-3xl bg-white border border-slate-200 hover:border-royal-300 shadow-sm hover:shadow-soft-royal transition flex flex-col justify-between"
+                          >
+                            <div>
+                              <div className="flex items-start justify-between gap-2">
+                                <span className="px-3 py-1 rounded-full bg-royal-50 text-royal-700 text-xs font-extrabold">
+                                  FREE JOB • $0
+                                </span>
+                                <button
+                                  onClick={() => toggleSaveJob(job.id)}
+                                  className={`px-3 py-1 rounded-full text-xs font-bold border transition ${
+                                    isSaved
+                                      ? 'bg-taqwaOrange-50 border-taqwaOrange-300 text-taqwaOrange-700'
+                                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  {isSaved ? '★ Saved' : '☆ Save'}
+                                </button>
+                              </div>
+
+                              <h3 className="mt-3 text-lg font-black text-slate-900">{job.title}</h3>
+                              <div className="mt-1 text-xs font-semibold text-slate-500 flex flex-wrap gap-2">
+                                <span className="text-royal-700 font-bold">{job.company}</span>
+                                <span>•</span>
+                                <span>{job.location}</span>
+                                <span>•</span>
+                                <span>{job.employmentType}</span>
+                              </div>
+
+                              <p className="mt-3 text-sm text-slate-600 line-clamp-2">{job.description}</p>
+
+                              <div className="mt-3 flex flex-wrap gap-1.5">
+                                {job.skills.map((sk) => (
+                                  <span
+                                    key={sk}
+                                    className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold"
+                                  >
+                                    {sk}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+
+                            <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <div className="text-xs text-slate-400">Compensation</div>
+                                <div className="text-sm font-black text-emerald-700">{job.salary}</div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  onClick={() => setSelectedJob(job)}
+                                  className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold"
+                                >
+                                  Details
+                                </button>
+                                <button
+                                  onClick={() => setMessageModalJob(job)}
+                                  className="px-3 py-2 rounded-xl bg-royal-50 hover:bg-royal-100 text-royal-700 text-xs font-bold"
+                                >
+                                  Message
+                                </button>
+                                <button
+                                  onClick={() => setApplyModalJob(job)}
+                                  className="px-4 py-2 rounded-xl bg-royal-600 hover:bg-royal-700 text-white text-xs font-bold shadow-sm"
+                                >
+                                  Apply Free
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {activePage === 'vip-jobs' && (
+                <section className="py-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                  <div className="bg-gradient-to-r from-taqwaOrange-600 via-taqwaOrange-500 to-royal-800 rounded-3xl p-6 sm:p-8 text-white mb-8 flex flex-wrap items-center justify-between gap-6">
+                    <div className="max-w-2xl">
+                      <span className="px-3 py-1 rounded-full bg-white/20 text-xs font-extrabold uppercase tracking-wider">
+                        Exclusive High-Value Opportunities
+                      </span>
+                      <h1 className="text-2xl sm:text-4xl font-black mt-2">{t.vipHubTitle}</h1>
+                      <p className="text-sm text-orange-50 mt-1">
+                        Verified employers, senior salaries, and priority placement. Job Seeker VIP is{' '}
+                        <strong>${pricing.jobSeekerVip}/month</strong>; Employer VIP is{' '}
+                        <strong>${pricing.employerVip}/month</strong> (30 days per approval).
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap gap-3">
+                      <button
+                        onClick={() => setVipPaymentModal({ open: true, planType: 'JOB_SEEKER' })}
+                        className="px-4 py-3 rounded-2xl bg-white text-taqwaOrange-700 hover:bg-orange-50 font-black text-xs sm:text-sm shadow-lg transition"
+                      >
+                        {currentUser.vipJobSeekerActive
+                          ? '✓ Job Seeker VIP Active'
+                          : `Unlock Seeker VIP ($${pricing.jobSeekerVip}/mo)`}
+                      </button>
+                      <button
+                        onClick={() => setVipPaymentModal({ open: true, planType: 'EMPLOYER' })}
+                        className="px-4 py-3 rounded-2xl bg-royal-900 text-white hover:bg-royal-950 font-black text-xs sm:text-sm shadow-lg transition"
+                      >
+                        {currentUser.vipEmployerActive
+                          ? '✓ Employer VIP Active'
+                          : `Unlock Owner VIP ($${pricing.employerVip}/mo)`}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="bg-orange-50/70 p-4 sm:p-5 rounded-2xl border border-taqwaOrange-200 mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    <input
+                      type="text"
+                      value={vipSearch}
+                      onChange={(e) => setVipSearch(e.target.value)}
+                      placeholder="Search VIP roles or skills..."
+                      className="px-3.5 py-2.5 rounded-xl bg-white border border-taqwaOrange-200 text-sm focus:outline-none focus:border-taqwaOrange-500"
+                    />
+                    <select
+                      value={vipCategory}
+                      onChange={(e) => setVipCategory(e.target.value)}
+                      className="px-3.5 py-2.5 rounded-xl bg-white border border-taqwaOrange-200 text-sm focus:outline-none"
+                    >
+                      <option value="All">All VIP Categories</option>
+                      {categories.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={vipLocation}
+                      onChange={(e) => setVipLocation(e.target.value)}
+                      className="px-3.5 py-2.5 rounded-xl bg-white border border-taqwaOrange-200 text-sm focus:outline-none"
+                    >
+                      {uniqueVipLocations.map((loc) => (
+                        <option key={loc} value={loc}>{loc === 'All' ? 'All Locations' : loc}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={vipSalaryFilter}
+                      onChange={(e) => setVipSalaryFilter(e.target.value)}
+                      className="px-3.5 py-2.5 rounded-xl bg-white border border-taqwaOrange-200 text-sm focus:outline-none"
+                    >
+                      <option value="All">All Salary Tiers</option>
+                      <option value="1000+">$1,000+ / month</option>
+                      <option value="Under 1000">Under $1,000 / month</option>
+                    </select>
+                    <label className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white border border-taqwaOrange-200 text-xs font-bold text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={vipMineOnly}
+                        onChange={(e) => setVipMineOnly(e.target.checked)}
+                        className="rounded text-taqwaOrange-600"
+                      />
+                      <span>My VIP Listings Only</span>
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {filteredVipJobs.map((job) => {
+                      const canApply = currentUser.vipJobSeekerActive || currentUser.role === 'ADMIN';
+                      return (
+                        <div
+                          key={job.id}
+                          className="p-6 rounded-3xl bg-white border-2 border-taqwaOrange-200 shadow-soft-orange flex flex-col justify-between"
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="px-3 py-1 rounded-full bg-taqwaOrange-500 text-white text-xs font-black">
+                                ★ VIP EXCLUSIVE
+                              </span>
+                              <span className="text-xs font-bold text-slate-400">Due: {job.deadline}</span>
+                            </div>
+
+                            <h3 className="mt-3 text-lg font-black text-slate-900">{job.title}</h3>
+                            <div className="mt-1 text-xs font-bold text-royal-700">
+                              {job.company} • {job.location}
+                            </div>
+
+                            <p className="mt-3 text-sm text-slate-600">{job.description}</p>
+
+                            <div className="mt-3 p-3 rounded-2xl bg-slate-50 text-xs space-y-1">
+                              <div><strong>Experience:</strong> {job.experience}</div>
+                              <div><strong>Qualifications:</strong> {job.qualifications}</div>
+                            </div>
+                          </div>
+
+                          <div className="mt-5 pt-4 border-t border-slate-100">
+                            <div className="flex items-center justify-between mb-3">
+                              <span className="text-xs text-slate-500">VIP Salary Range</span>
+                              <span className="text-sm font-black text-taqwaOrange-600">{job.salary}</span>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => setSelectedJob(job)}
+                                className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold"
+                              >
+                                Full Specs
+                              </button>
+                              <button
+                                onClick={() => {
+                                  if (canApply) {
+                                    setApplyModalJob(job);
+                                  } else {
+                                    setVipPaymentModal({ open: true, planType: 'JOB_SEEKER' });
+                                  }
+                                }}
+                                className={`flex-1 py-2.5 rounded-xl text-white text-xs font-bold transition ${
+                                  canApply
+                                    ? 'bg-taqwaOrange-500 hover:bg-taqwaOrange-600'
+                                    : 'bg-royal-700 hover:bg-royal-800'
+                                }`}
+                              >
+                                {canApply ? 'Apply VIP Now' : `Unlock ($${pricing.jobSeekerVip}/mo)`}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {activePage === 'post-job' && (
+                <section className="py-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+                  <div className="bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden">
+                    <div className="bg-royal-800 px-6 sm:px-8 py-6 text-white">
+                      <h1 className="text-2xl sm:text-3xl font-black">{t.postHubTitle}</h1>
+                      <p className="text-sm text-blue-100 mt-1">
+                        Choose between a $0 Free Job listing or a featured Employer VIP Job listing (${pricing.employerVip}/month).
+                      </p>
+                    </div>
+
+                    <form onSubmit={handlePostJobSubmit} className="p-6 sm:p-8 space-y-5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <button
+                          type="button"
+                          onClick={() => setPostForm((p) => ({ ...p, tier: 'FREE' }))}
+                          className={`p-4 rounded-2xl border-2 text-left transition ${
+                            postForm.tier === 'FREE'
+                              ? 'border-royal-600 bg-royal-50'
+                              : 'border-slate-200 hover:border-slate-300'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-black text-royal-900">FREE JOB LISTING</span>
+                            <span className="px-2.5 py-0.5 rounded-full bg-royal-600 text-white text-xs font-black">$0</span>
+                          </div>
+                          <p className="text-xs text-slate-600 mt-1">
+                            Visible to all job seekers immediately with zero fee.
+                          </p>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setPostForm((p) => ({ ...p, tier: 'VIP' }))}
+                          className={`p-4 rounded-2xl border-2 text-left transition ${
+                            postForm.tier === 'VIP'
+                              ? 'border-taqwaOrange-500 bg-taqwaOrange-50'
+                              : 'border-slate-200 hover:border-slate-300'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-black text-taqwaOrange-900">VIP JOB LISTING</span>
+                            <span className="px-2.5 py-0.5 rounded-full bg-taqwaOrange-500 text-white text-xs font-black">
+                              ${pricing.employerVip}/mo
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-600 mt-1">
+                            Featured placement & VIP candidate matching.
+                          </p>
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Job Title *</label>
+                          <input
+                            type="text"
+                            required
+                            value={postForm.title}
+                            onChange={(e) => setPostForm({ ...postForm, title: e.target.value })}
+                            placeholder="e.g. Senior Graphic Designer"
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Company / Owner Name *</label>
+                          <input
+                            type="text"
+                            required
+                            value={postForm.company}
+                            onChange={(e) => setPostForm({ ...postForm, company: e.target.value })}
+                            placeholder="e.g. Taqwa Enterprise"
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Category</label>
+                          <select
+                            value={postForm.category}
+                            onChange={(e) => setPostForm({ ...postForm, category: e.target.value })}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                          >
+                            {categories.map((c) => (
+                              <option key={c} value={c}>{c}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Location</label>
+                          <input
+                            type="text"
+                            value={postForm.location}
+                            onChange={(e) => setPostForm({ ...postForm, location: e.target.value })}
+                            placeholder="Addis Ababa / Remote"
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Employment Type</label>
+                          <select
+                            value={postForm.employmentType}
+                            onChange={(e) => setPostForm({ ...postForm, employmentType: e.target.value })}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                          >
+                            <option value="Full-Time">Full-Time</option>
+                            <option value="Part-Time">Part-Time</option>
+                            <option value="Remote">Remote</option>
+                            <option value="Contract">Contract</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Salary / Compensation</label>
+                          <input
+                            type="text"
+                            value={postForm.salary}
+                            onChange={(e) => setPostForm({ ...postForm, salary: e.target.value })}
+                            placeholder="$500 / month"
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Application Deadline</label>
+                          <input
+                            type="date"
+                            value={postForm.deadline}
+                            onChange={(e) => setPostForm({ ...postForm, deadline: e.target.value })}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Contact Email / Phone</label>
+                          <input
+                            type="text"
+                            value={postForm.contact}
+                            onChange={(e) => setPostForm({ ...postForm, contact: e.target.value })}
+                            placeholder="hiring@company.com"
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Required Skills (comma-separated)
+                        </label>
+                        <input
+                          type="text"
+                          value={postForm.skills}
+                          onChange={(e) => setPostForm({ ...postForm, skills: e.target.value })}
+                          placeholder="Communication, Project Management, Excel"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Role Description *</label>
+                        <textarea
+                          rows="4"
+                          required
+                          value={postForm.description}
+                          onChange={(e) => setPostForm({ ...postForm, description: e.target.value })}
+                          placeholder="Describe responsibilities, expectations, and work schedule..."
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                        ></textarea>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                        <span className="text-xs text-slate-500">
+                          {postForm.tier === 'VIP' && !currentUser.vipEmployerActive && currentUser.role !== 'ADMIN'
+                            ? `Note: Employer VIP ($${pricing.employerVip}/mo) payment verification will open on submit.`
+                            : 'Ready to publish immediately.'}
+                        </span>
+                        <button
+                          type="submit"
+                          className={`px-6 py-3 rounded-2xl text-white font-black text-sm shadow-lg transition ${
+                            postForm.tier === 'VIP'
+                              ? 'bg-taqwaOrange-500 hover:bg-taqwaOrange-600'
+                              : 'bg-royal-600 hover:bg-royal-700'
+                          }`}
+                        >
+                          {postForm.tier === 'VIP' ? 'Publish VIP Job' : 'Publish Free Job ($0)'}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </section>
+              )}
+
+              {activePage === 'dashboard' && (
+                <section className="py-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                  <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+                    <div>
+                      <h1 className="text-2xl sm:text-3xl font-black text-slate-900">{t.dashboardTitle}</h1>
+                      <p className="text-sm text-slate-500">
+                        Manage your applications, saved roles, employer messages, and VIP status.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        { id: 'overview', label: 'Applications' },
+                        { id: 'saved', label: `Saved (${savedJobIds.length})` },
+                        { id: 'messages', label: `Messages (${directMessages.length})` },
+                        { id: 'vip', label: 'VIP & Payments' },
+                      ].map((tab) => (
+                        <button
+                          key={tab.id}
+                          onClick={() => setDashboardTab(tab.id)}
+                          className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
+                            dashboardTab === tab.id
+                              ? 'bg-royal-600 text-white'
+                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+                    <div className="p-5 rounded-2xl bg-royal-50 border border-royal-100">
+                      <div className="text-xs font-bold text-royal-700">Applications</div>
+                      <div className="text-2xl font-black text-royal-900 mt-1">{applications.length}</div>
+                    </div>
+                    <div className="p-5 rounded-2xl bg-taqwaOrange-50 border border-taqwaOrange-100">
+                      <div className="text-xs font-bold text-taqwaOrange-700">Saved Jobs</div>
+                      <div className="text-2xl font-black text-taqwaOrange-900 mt-1">{savedJobIds.length}</div>
+                    </div>
+                    <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200">
+                      <div className="text-xs font-bold text-slate-600">Seeker VIP Status</div>
+                      <div className="text-lg font-black text-slate-900 mt-1">
+                        {currentUser.vipJobSeekerActive ? 'Active (30d)' : 'Standard ($0)'}
+                      </div>
+                    </div>
+                    <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200">
+                      <div className="text-xs font-bold text-slate-600">Employer VIP Status</div>
+                      <div className="text-lg font-black text-slate-900 mt-1">
+                        {currentUser.vipEmployerActive ? 'Active (30d)' : 'Standard ($0)'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {dashboardTab === 'overview' && (
+                    <div className="bg-white rounded-3xl border border-slate-200 overflow-hidden">
+                      <div className="px-6 py-4 border-b border-slate-100 font-black text-slate-900">
+                        Submitted Job Applications
+                      </div>
+                      <div className="divide-y divide-slate-100">
+                        {applications.map((app) => (
+                          <div key={app.id} className="p-5 flex flex-wrap items-center justify-between gap-4">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                    app.jobTier === 'VIP'
+                                      ? 'bg-taqwaOrange-100 text-taqwaOrange-700'
+                                      : 'bg-royal-100 text-royal-700'
+                                  }`}
+                                >
+                                  {app.jobTier}
+                                </span>
+                                <span className="font-bold text-sm text-slate-900">{app.jobTitle}</span>
+                              </div>
+                              <p className="text-xs text-slate-500 mt-1">
+                                Applicant: {app.applicantName} • Date: {app.date}
+                              </p>
+                              <p className="text-xs text-slate-600 mt-1">"{app.note}"</p>
+                            </div>
+                            <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-extrabold">
+                              {app.status}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {dashboardTab === 'saved' && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {[...freeJobs, ...vipJobs]
+                        .filter((j) => savedJobIds.includes(j.id))
+                        .map((job) => (
+                          <div key={job.id} className="p-5 rounded-2xl bg-white border border-slate-200 flex justify-between items-center">
+                            <div>
+                              <div className="font-bold text-sm text-slate-900">{job.title}</div>
+                              <div className="text-xs text-slate-500">{job.company} • {job.salary}</div>
+                            </div>
+                            <button
+                              onClick={() => toggleSaveJob(job.id)}
+                              className="px-3 py-1.5 rounded-xl bg-red-50 text-red-600 text-xs font-bold"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+
+                  {dashboardTab === 'messages' && (
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3 bg-royal-50 p-4 rounded-2xl border border-royal-100">
+                        <div>
+                          <h3 className="font-black text-sm text-royal-900">Direct Messages & Manager Replies</h3>
+                          <p className="text-xs text-slate-600">Send a question or reply directly to conversations below.</p>
+                        </div>
+                        <button
+                          onClick={() => setSupportModalOpen(true)}
+                          className="px-4 py-2 rounded-xl bg-royal-700 hover:bg-royal-800 text-white text-xs font-extrabold"
+                        >
+                          + New Message to Manager
+                        </button>
+                      </div>
+
+                      {directMessages.map((m) => (
+                        <div key={m.id} className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3">
+                          <div className="flex flex-wrap justify-between gap-2 text-xs font-bold text-royal-800">
+                            <span>
+                              From: <strong>{m.sender}</strong> → To: {m.recipient} ({m.jobTitle})
+                            </span>
+                            <span className="text-slate-400">{m.time}</span>
+                          </div>
+                          <p className="text-sm text-slate-800 bg-slate-50 p-3.5 rounded-xl border border-slate-100">
+                            {m.text}
+                          </p>
+
+                          {(m.replies || []).length > 0 && (
+                            <div className="pl-4 border-l-2 border-taqwaOrange-400 space-y-2">
+                              {m.replies.map((rep) => (
+                                <div key={rep.id} className="p-3 rounded-xl bg-taqwaOrange-50 border border-taqwaOrange-100 text-xs">
+                                  <div className="flex justify-between font-extrabold text-taqwaOrange-900">
+                                    <span>{rep.author}</span>
+                                    <span className="text-slate-400">{rep.time}</span>
+                                  </div>
+                                  <p className="mt-1 text-slate-700">{rep.text}</p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          <div className="flex gap-2 pt-1">
+                            <input
+                              type="text"
+                              value={replyDrafts[m.id] || ''}
+                              onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [m.id]: e.target.value }))}
+                              placeholder="Write a reply to this message..."
+                              className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-royal-600"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleReplyToMessage(m.id)}
+                              className="px-4 py-2 rounded-xl bg-royal-700 hover:bg-royal-800 text-white text-xs font-extrabold"
+                            >
+                              Reply
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {dashboardTab === 'vip' && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div className="p-6 rounded-3xl bg-taqwaOrange-50 border border-taqwaOrange-200">
+                        <h3 className="font-black text-lg text-taqwaOrange-900">
+                          Job Seeker VIP — ${pricing.jobSeekerVip}/month
+                        </h3>
+                        <p className="text-xs text-slate-700 mt-1">
+                          Unlock exclusive VIP applications and priority employer alerts for 30 days.
+                        </p>
+                        <button
+                          onClick={() => setVipPaymentModal({ open: true, planType: 'JOB_SEEKER' })}
+                          className="mt-4 px-5 py-2.5 rounded-xl bg-taqwaOrange-500 text-white text-xs font-black"
+                        >
+                          Submit Seeker VIP Receipt
+                        </button>
+                      </div>
+
+                      <div className="p-6 rounded-3xl bg-royal-50 border border-royal-200">
+                        <h3 className="font-black text-lg text-royal-900">
+                          Employer / Owner VIP — ${pricing.employerVip}/month
+                        </h3>
+                        <p className="text-xs text-slate-700 mt-1">
+                          Publish VIP jobs and access top verified candidates for 30 days.
+                        </p>
+                        <button
+                          onClick={() => setVipPaymentModal({ open: true, planType: 'EMPLOYER' })}
+                          className="mt-4 px-5 py-2.5 rounded-xl bg-royal-600 text-white text-xs font-black"
+                        >
+                          Submit Employer VIP Receipt
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {activePage === 'admin' && (
+                <section className="py-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                  <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 mb-6 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <span className="px-3 py-1 rounded-full bg-taqwaOrange-500 text-xs font-black uppercase">
+                        Administrator Governance
+                      </span>
+                      <h1 className="text-2xl sm:text-3xl font-black mt-2">{t.adminTitle}</h1>
+                      <p className="text-xs sm:text-sm text-slate-300 mt-1">
+                        Verify CBE & E-Birr ({pricing.eBirrNumber}) receipts, manage users, categories, and platform pricing.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        { id: 'payments', label: `Payments (${payments.length})` },
+                        { id: 'messages', label: `User Messages & Reply (${directMessages.length})` },
+                        { id: 'users', label: `Users (${users.length})` },
+                        { id: 'categories', label: 'Categories & Pricing' },
+                        { id: 'commissions', label: 'Agreement Commissions' },
+                      ].map((tab) => (
+                        <button
+                          key={tab.id}
+                          onClick={() => setAdminTab(tab.id)}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition ${
+                            adminTab === tab.id
+                              ? 'bg-taqwaOrange-500 text-white'
+                              : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {adminTab === 'messages' && (
+                    <div className="space-y-4">
+                      <div className="bg-royal-50 border border-royal-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                          <h3 className="font-black text-base text-royal-900">
+                            Manager Office Inbox — Reply to Platform Users
+                          </h3>
+                          <p className="text-xs text-slate-600">
+                            Read questions from Job Seekers and Employers and send immediate official replies.
+                          </p>
+                        </div>
+                        <span className="px-3 py-1.5 rounded-xl bg-royal-700 text-white text-xs font-extrabold">
+                          {directMessages.length} Conversation(s)
+                        </span>
+                      </div>
+
+                      {directMessages.map((msg) => (
+                        <div key={msg.id} className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                            <div>
+                              <span className="px-2.5 py-0.5 rounded-full bg-royal-100 text-royal-800 text-[11px] font-extrabold mr-2">
+                                {msg.jobTitle}
+                              </span>
+                              <span className="font-black text-sm text-slate-900">{msg.sender}</span>
+                              {msg.senderEmail && (
+                                <span className="text-xs text-slate-500 ml-2">({msg.senderEmail})</span>
+                              )}
+                            </div>
+                            <span className="text-xs font-semibold text-slate-400">{msg.time}</span>
+                          </div>
+
+                          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-sm text-slate-800">
+                            {msg.text}
+                          </div>
+
+                          {(msg.replies || []).length > 0 && (
+                            <div className="space-y-2 pl-4 border-l-4 border-taqwaOrange-500">
+                              {msg.replies.map((r) => (
+                                <div key={r.id} className="p-3.5 rounded-2xl bg-taqwaOrange-50 border border-taqwaOrange-200">
+                                  <div className="flex items-center justify-between text-xs font-extrabold text-taqwaOrange-900">
+                                    <span>✓ {r.author}</span>
+                                    <span className="text-slate-400">{r.time}</span>
+                                  </div>
+                                  <p className="mt-1 text-xs sm:text-sm text-slate-800">{r.text}</p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                            <input
+                              type="text"
+                              value={replyDrafts[msg.id] || ''}
+                              onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [msg.id]: e.target.value }))}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleReplyToMessage(msg.id);
+                                }
+                              }}
+                              placeholder={`Type your official reply to ${msg.sender}...`}
+                              className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-royal-600"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleReplyToMessage(msg.id)}
+                              className="px-5 py-2.5 rounded-xl bg-royal-700 hover:bg-royal-800 text-white text-xs sm:text-sm font-extrabold shadow-sm transition"
+                            >
+                              Send Reply →
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {adminTab === 'payments' && (
+                    <div className="bg-white rounded-3xl border border-slate-200 overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50 border-b border-slate-200 text-xs font-extrabold text-slate-600 uppercase">
+                            <th className="p-4">ID & User</th>
+                            <th className="p-4">Plan & Fee</th>
+                            <th className="p-4">Method & Reference</th>
+                            <th className="p-4">Status</th>
+                            <th className="p-4 text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 text-sm">
+                          {payments.map((p) => (
+                            <tr key={p.id}>
+                              <td className="p-4">
+                                <div className="font-bold text-slate-900">{p.userName}</div>
+                                <div className="text-xs text-slate-500">{p.id} • {p.userEmail}</div>
+                              </td>
+                              <td className="p-4">
+                                <div className="font-bold text-royal-800">{p.plan}</div>
+                                <div className="text-xs font-black text-taqwaOrange-600">${p.amount} / 30 days</div>
+                              </td>
+                              <td className="p-4">
+                                <div className="font-semibold text-xs">{p.method}</div>
+                                <div className="text-xs text-slate-500">Ref: {p.reference} ({p.receiptName})</div>
+                              </td>
+                              <td className="p-4">
+                                <span
+                                  className={`px-2.5 py-1 rounded-full text-xs font-black ${
+                                    p.status === 'APPROVED'
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : p.status === 'REJECTED'
+                                      ? 'bg-red-100 text-red-700'
+                                      : 'bg-amber-100 text-amber-800'
+                                  }`}
+                                >
+                                  {p.status}
+                                </span>
+                              </td>
+                              <td className="p-4 text-right space-x-2">
+                                <button
+                                  onClick={() => handlePaymentDecision(p.id, 'APPROVED')}
+                                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                                >
+                                  Approve (30d)
+                                </button>
+                                <button
+                                  onClick={() => handlePaymentDecision(p.id, 'REJECTED')}
+                                  className="px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold"
+                                >
+                                  Reject
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {adminTab === 'users' && (
+                    <div className="bg-white rounded-3xl border border-slate-200 overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50 border-b border-slate-200 text-xs font-extrabold text-slate-600 uppercase">
+                            <th className="p-4">Member</th>
+                            <th className="p-4">Role</th>
+                            <th className="p-4">VIP Status</th>
+                            <th className="p-4 text-right">Quick Toggle</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 text-sm">
+                          {users.map((u) => (
+                            <tr key={u.id}>
+                              <td className="p-4">
+                                <div className="font-bold text-slate-900">{u.name}</div>
+                                <div className="text-xs text-slate-500">{u.email}</div>
+                              </td>
+                              <td className="p-4 font-bold text-xs text-royal-700">{u.role}</td>
+                              <td className="p-4">
+                                <span
+                                  className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                                    u.vipActive ? 'bg-taqwaOrange-100 text-taqwaOrange-800' : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  {u.vipActive ? `VIP Active (until ${u.vipExpiry || '2027-01-13'})` : 'Free Tier'}
+                                </span>
+                              </td>
+                              <td className="p-4 text-right">
+                                <button
+                                  onClick={() =>
+                                    setUsers((prev) =>
+                                      prev.map((item) =>
+                                        item.id === u.id
+                                          ? { ...item, vipActive: !item.vipActive, vipExpiry: !item.vipActive ? '2027-01-13' : null }
+                                          : item
+                                      )
+                                    )
+                                  }
+                                  className="px-3 py-1.5 rounded-xl bg-royal-50 hover:bg-royal-100 text-royal-700 text-xs font-bold"
+                                >
+                                  Toggle VIP
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {adminTab === 'categories' && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div className="p-6 rounded-3xl bg-white border border-slate-200 space-y-4">
+                        <h3 className="font-black text-lg text-slate-900">Platform Pricing & E-Birr Settings</h3>
+                        <div className="grid grid-cols-2 gap-3 text-xs">
+                          <div>
+                            <label className="font-bold text-slate-600">Job Seeker VIP ($/mo)</label>
+                            <input
+                              type="number"
+                              value={pricing.jobSeekerVip}
+                              onChange={(e) => setPricing({ ...pricing, jobSeekerVip: Number(e.target.value) || 2 })}
+                              className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300"
+                            />
+                          </div>
+                          <div>
+                            <label className="font-bold text-slate-600">Employer VIP ($/mo)</label>
+                            <input
+                              type="number"
+                              value={pricing.employerVip}
+                              onChange={(e) => setPricing({ ...pricing, employerVip: Number(e.target.value) || 1 })}
+                              className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300"
+                            />
+                          </div>
+                          <div className="col-span-2">
+                            <label className="font-bold text-slate-600">Official E-Birr Number</label>
+                            <input
+                              type="text"
+                              value={pricing.eBirrNumber}
+                              onChange={(e) => setPricing({ ...pricing, eBirrNumber: e.target.value })}
+                              className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="p-6 rounded-3xl bg-white border border-slate-200 space-y-4">
+                        <h3 className="font-black text-lg text-slate-900">Manage Job Categories ({categories.length})</h3>
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={newCategoryName}
+                            onChange={(e) => setNewCategoryName(e.target.value)}
+                            placeholder="Add new category..."
+                            className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                          />
+                          <button
+                            onClick={() => {
+                              if (!newCategoryName.trim()) return;
+                              setCategories((prev) => [...prev, newCategoryName.trim()]);
+                              setNewCategoryName('');
+                              showToast('Category added!', 'success');
+                            }}
+                            className="px-4 py-2 rounded-xl bg-royal-600 text-white text-xs font-bold"
+                          >
+                            Add
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
+                          {categories.map((c) => (
+                            <span key={c} className="px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-semibold text-slate-700">
+                              {c}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {adminTab === 'commissions' && (
+                    <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4">
+                      <div>
+                        <h3 className="font-black text-lg text-slate-900">Placement Agreement Commissions</h3>
+                        <p className="text-xs text-slate-500">
+                          Separate from monthly VIP: Standard Agreement (${pricing.standardCommission}) & Premium Agreement (${pricing.premiumCommission}).
+                        </p>
+                      </div>
+                      <div className="divide-y divide-slate-100">
+                        {commissions.map((c) => (
+                          <div key={c.id} className="py-3 flex items-center justify-between text-sm">
+                            <div>
+                              <span className="font-bold text-slate-900">{c.party}</span>
+                              <span className="ml-2 text-xs text-slate-500">({c.agreementType} Agreement)</span>
+                            </div>
+                            <div className="font-black text-royal-700">${c.fee} • {c.status}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </section>
+              )}
+            </main>
+
+            {/* MODALS */}
+            <AnimatePresence>
+              {authModalOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+                  <motion.div
+                    initial={{ scale: 0.94, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    exit={{ scale: 0.94, opacity: 0 }}
+                    className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 p-6 sm:p-7 relative"
+                  >
+                    <button
+                      onClick={() => setAuthModalOpen(false)}
+                      className="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold"
+                    >
+                      ✕
+                    </button>
+
+                    <AuthMascotCharacter
+                      mood={authMascotMood}
+                      emailPreview={authForm.email}
+                      reducedMotion={reducedMotion}
+                    />
+
+                    <div className="text-center mt-1 mb-4">
+                      <h2 className="text-xl font-black text-slate-900">
+                        {authMode === 'login' ? 'Sign In to TAQWA CENTER' : 'Create Your Free Account'}
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {authStatusMsg || 'Watch our guide react as you enter your details'}
+                      </p>
+                    </div>
+
+                    <form onSubmit={handleAuthSubmit} className="space-y-3.5">
+                      {authMode === 'signup' && (
+                        <>
+                          <input
+                            type="text"
+                            required
+                            value={authForm.name}
+                            onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })}
+                            placeholder="Full Name"
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                          />
+                          <select
+                            value={authForm.role}
+                            onChange={(e) => setAuthForm({ ...authForm, role: e.target.value })}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                          >
+                            <option value="JOB_SEEKER">I am a Job Seeker</option>
+                            <option value="EMPLOYER">I am a Business Owner / Employer</option>
+                          </select>
+                        </>
+                      )}
+
+                      <input
+                        type="email"
+                        required
+                        onFocus={() => setFocusedField('email')}
+                        onBlur={() => setFocusedField('')}
+                        value={authForm.email}
+                        onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
+                        placeholder="Email address"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                      />
+
+                      <div className="relative">
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          required
+                          onFocus={() => setFocusedField('password')}
+                          onBlur={() => setFocusedField('')}
+                          value={authForm.password}
+                          onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
+                          placeholder="Password"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm pr-16"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((s) => !s)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-royal-700"
+                        >
+                          {showPassword ? 'Hide' : 'Show'}
+                        </button>
+                      </div>
+
+                      <button
+                        type="submit"
+                        className="w-full py-3 rounded-2xl bg-royal-600 hover:bg-royal-700 text-white font-black text-sm shadow-soft-royal transition"
+                      >
+                        {authMode === 'login' ? 'Sign In' : 'Create Account'}
+                      </button>
+                    </form>
+
+                    <div className="mt-4 text-center text-xs text-slate-600">
+                      {authMode === 'login' ? (
+                        <>
+                          New to TAQWA CENTER?{' '}
+                          <button
+                            onClick={() => setAuthMode('signup')}
+                            className="font-bold text-taqwaOrange-600 hover:underline"
+                          >
+                            Create Free Account
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          Already registered?{' '}
+                          <button
+                            onClick={() => setAuthMode('login')}
+                            className="font-bold text-royal-700 hover:underline"
+                          >
+                            Sign In
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </motion.div>
+                </div>
+              )}
+            </AnimatePresence>
+
+            <AnimatePresence>
+              {selectedJob && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+                  <div className="w-full max-w-lg bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-4">
+                    <div className="flex items-start justify-between">
+                      <span
+                        className={`px-3 py-1 rounded-full text-xs font-black ${
+                          selectedJob.tier === 'VIP'
+                            ? 'bg-taqwaOrange-500 text-white'
+                            : 'bg-royal-600 text-white'
+                        }`}
+                      >
+                        {selectedJob.tier} JOB
+                      </span>
+                      <button
+                        onClick={() => setSelectedJob(null)}
+                        className="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <h2 className="text-xl font-black text-slate-900">{selectedJob.title}</h2>
+                    <div className="text-xs font-bold text-royal-700">
+                      {selectedJob.company} • {selectedJob.location} • {selectedJob.employmentType}
+                    </div>
+                    <p className="text-sm text-slate-600 leading-relaxed">{selectedJob.description}</p>
+                    <div className="p-4 rounded-2xl bg-slate-50 text-xs space-y-1.5">
+                      <div><strong>Salary:</strong> {selectedJob.salary}</div>
+                      <div><strong>Category:</strong> {selectedJob.category}</div>
+                      <div><strong>Deadline:</strong> {selectedJob.deadline}</div>
+                      <div><strong>Contact:</strong> {selectedJob.contact}</div>
+                    </div>
+                    <div className="flex justify-end gap-2 pt-2">
+                      <button
+                        onClick={() => setSelectedJob(null)}
+                        className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
+                      >
+                        Close
+                      </button>
+                      <button
+                        onClick={() => {
+                          const job = selectedJob;
+                          setSelectedJob(null);
+                          setApplyModalJob(job);
+                        }}
+                        className="px-5 py-2 rounded-xl bg-royal-600 text-white text-xs font-bold"
+                      >
+                        Apply Now
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </AnimatePresence>
+
+            <AnimatePresence>
+              {applyModalJob && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+                  <form
+                    onSubmit={handleApplySubmit}
+                    className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4"
+                  >
+                    <h3 className="text-lg font-black text-slate-900">Apply: {applyModalJob.title}</h3>
+                    <p className="text-xs text-slate-500">
+                      Company: <strong>{applyModalJob.company}</strong> ({applyModalJob.tier} Tier)
+                    </p>
+                    <textarea
+                      rows="4"
+                      value={applyNote}
+                      onChange={(e) => setApplyNote(e.target.value)}
+                      placeholder="Write a brief note highlighting your skills and availability..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                    ></textarea>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setApplyModalJob(null)}
+                        className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-5 py-2 rounded-xl bg-royal-600 text-white text-xs font-bold"
+                      >
+                        Confirm Application
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+            </AnimatePresence>
+
+            <AnimatePresence>
+              {messageModalJob && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+                  <form
+                    onSubmit={handleSendMessage}
+                    className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4"
+                  >
+                    <h3 className="text-lg font-black text-slate-900">Message {messageModalJob.company}</h3>
+                    <p className="text-xs text-slate-500">Regarding: {messageModalJob.title}</p>
+                    <textarea
+                      rows="3"
+                      required
+                      value={messageDraft}
+                      onChange={(e) => setMessageDraft(e.target.value)}
+                      placeholder="Ask a question about schedule, location, or requirements..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                    ></textarea>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setMessageModalJob(null)}
+                        className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-5 py-2 rounded-xl bg-taqwaOrange-500 text-white text-xs font-bold"
+                      >
+                        Send Message
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+            </AnimatePresence>
+
+            <AnimatePresence>
+              {supportModalOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+                  <form
+                    onSubmit={handleSupportMessageSubmit}
+                    className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="px-3 py-1 rounded-full bg-royal-100 text-royal-800 text-xs font-extrabold">
+                        TAQWA CENTER MANAGER OFFICE
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSupportModalOpen(false)}
+                        className="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <h3 className="text-lg font-black text-slate-900">Message Khaliil Muhumed Abdulahi</h3>
+                    <p className="text-xs text-slate-500">
+                      Ask about jobs, VIP receipts, or business partnerships. Our Manager Office replies directly in your inbox.
+                    </p>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Topic / Subject</label>
+                      <input
+                        type="text"
+                        required
+                        value={supportSubject}
+                        onChange={(e) => setSupportSubject(e.target.value)}
+                        className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Your Message *</label>
+                      <textarea
+                        rows="4"
+                        required
+                        value={supportBody}
+                        onChange={(e) => setSupportBody(e.target.value)}
+                        placeholder="Write your question or feedback for the Manager Office..."
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                      ></textarea>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSupportModalOpen(false)}
+                        className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-5 py-2 rounded-xl bg-royal-700 hover:bg-royal-800 text-white text-xs font-extrabold"
+                      >
+                        Send to Manager Office
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+            </AnimatePresence>
+
+            <AnimatePresence>
+              {vipPaymentModal.open && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+                  <form
+                    onSubmit={handleVipPaymentSubmit}
+                    className="w-full max-w-lg bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-4"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="px-3 py-1 rounded-full bg-taqwaOrange-100 text-taqwaOrange-800 text-xs font-black">
+                        30-DAY VIP ACTIVATION
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setVipPaymentModal({ open: false, planType: 'JOB_SEEKER' })}
+                        className="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold"
+                      >
+                        ✕
+                      </button>
+                    </div>
+
+                    <h3 className="text-xl font-black text-slate-900">
+                      {vipPaymentModal.planType === 'EMPLOYER'
+                        ? `Employer / Owner VIP — $${pricing.employerVip}/month`
+                        : `Job Seeker VIP — $${pricing.jobSeekerVip}/month`}
+                    </h3>
+
+                    <div className="p-4 rounded-2xl bg-royal-50 border border-royal-100 text-xs space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span><strong>E-Birr Number:</strong> {pricing.eBirrNumber}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyText(pricing.eBirrNumber, 'E-Birr Number Copied')}
+                          className="px-2.5 py-1 rounded-lg bg-royal-600 text-white font-bold"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span><strong>CBE Account:</strong> {pricing.cbeAccount}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyText('1000482910457', 'CBE Account Copied')}
+                          className="px-2.5 py-1 rounded-lg bg-royal-600 text-white font-bold"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Payment Method</label>
+                      <select
+                        value={paymentForm.method}
+                        onChange={(e) => setPaymentForm({ ...paymentForm, method: e.target.value })}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                      >
+                        <option value="E-Birr">E-Birr ({pricing.eBirrNumber})</option>
+                        <option value="Commercial Bank of Ethiopia (CBE)">Commercial Bank of Ethiopia (CBE)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Transaction Reference ID *</label>
+                      <input
+                        type="text"
+                        required
+                        value={paymentForm.reference}
+                        onChange={(e) => setPaymentForm({ ...paymentForm, reference: e.target.value })}
+                        placeholder="e.g. EB-9948120 or FT2634..."
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Receipt Filename / Note</label>
+                      <input
+                        type="text"
+                        value={paymentForm.receiptName}
+                        onChange={(e) => setPaymentForm({ ...paymentForm, receiptName: e.target.value })}
+                        placeholder="e.g. ebirr_screenshot.png"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                      />
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setVipPaymentModal({ open: false, planType: 'JOB_SEEKER' })}
+                        className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-5 py-2.5 rounded-xl bg-taqwaOrange-500 hover:bg-taqwaOrange-600 text-white text-xs font-black"
+                      >
+                        Submit Receipt for Verification
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+            </AnimatePresence>
+
+            <AnimatePresence>
+              {logoutModalOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+                  <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 text-center space-y-4">
+                    <h3 className="text-lg font-black text-slate-900">Sign Out of TAQWA CENTER?</h3>
+                    <p className="text-xs text-slate-500">
+                      You can sign back in anytime to access your saved jobs, applications, and VIP memberships.
+                    </p>
+                    <div className="flex justify-center gap-3 pt-2">
+                      <button
+                        onClick={() => setLogoutModalOpen(false)}
+                        className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
+                      >
+                        Stay Signed In
+                      </button>
+                      <button
+                        onClick={confirmLogout}
+                        className="px-5 py-2.5 rounded-xl bg-red-600 text-white text-xs font-bold"
+                      >
+                        Confirm Logout
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </AnimatePresence>
+
+            <AnimatePresence>
+              {toast && (
+                <motion.div
+                  initial={{ y: 40, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: 40, opacity: 0 }}
+                  className="fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-2xl bg-slate-900 text-white text-xs font-bold shadow-2xl border border-slate-700 flex items-center gap-2.5"
+                >
+                  <span className="w-2.5 h-2.5 rounded-full bg-taqwaOrange-500 shrink-0"></span>
+                  <span>{toast.message}</span>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* FOOTER */}
+            <footer className="bg-slate-950 text-slate-300 border-t border-slate-800 mt-16">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 grid grid-cols-1 md:grid-cols-3 gap-8">
+                <div className="space-y-3">
+                  <TaqwaLogo size="sm" lightText={true} taglineText={t.tagline} />
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    Connecting business owners and job seekers across Ethiopia and the Horn of Africa with transparent Free Jobs ($0) and verified VIP opportunities.
+                  </p>
+                </div>
+
+                <div>
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-white mb-3">Quick Links</h4>
+                  <ul className="space-y-2 text-xs">
+                    <li><button onClick={() => navigateTo('free-jobs')} className="hover:text-taqwaOrange-400">{t.navFree}</button></li>
+                    <li><button onClick={() => navigateTo('vip-jobs')} className="hover:text-taqwaOrange-400">{t.navVip}</button></li>
+                    <li><button onClick={() => navigateTo('post-job')} className="hover:text-taqwaOrange-400">{t.navPost}</button></li>
+                    <li><button onClick={() => navigateTo('admin')} className="hover:text-taqwaOrange-400">{t.navAdmin}</button></li>
+                  </ul>
+                </div>
+
+                <div>
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-white mb-3">Official Payment Channels</h4>
+                  <p className="text-xs text-slate-400">E-Birr Number: <strong className="text-white">{pricing.eBirrNumber}</strong></p>
+                  <p className="text-xs text-slate-400 mt-1">Bank: <strong className="text-white">Commercial Bank of Ethiopia (CBE)</strong></p>
+                  <p className="text-[11px] text-slate-500 mt-3">© 2026 TAQWA CENTER. All rights reserved.</p>
+                </div>
+              </div>
+            </footer>
+          </div>
+        </MotionConfig>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<TaqwaCenterApp />);
+  </script>
+</body>
+</html>
